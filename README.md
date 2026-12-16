@@ -62,6 +62,6 @@ python tests/browser.py
 - **app.js** renders play, library, settings and reports. **style.css** contains responsive layouts.
 - **scripts/landscape.py** draws the original scenery with Python and Pillow. Run once normally and once with `--portrait` to regenerate both PNGs. The site uses pre-rendered assets.
 - **analytics-consent.js** and **analytics.html** contain the production-only privacy controls and measurement setup.
-- GitHub Pages serves the root of **main**. Verify the Pages build, game start, final report and privacy controls after deploying.
+- GitHub Pages serves the root of **gh-pages**. After testing a change on **main**, publish the same commit with `git push origin main:gh-pages`. Verify the Pages build, game start, final report and privacy controls after deploying.
 
 Space Grotesk, Inter and JetBrains Mono are bundled locally via Fontsource. Interface icons use Lucide. See the included licenses in **assets**.

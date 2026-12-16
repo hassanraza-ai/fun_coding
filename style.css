@@ -1510,3 +1510,31 @@ th {
     height: calc(100dvh - 170px);
   }
 }
+/* Preserve room for the on-screen keyboard when it shrinks only the visual viewport. */
+.playing.compact header,
+.playing.compact footer {
+  display: none;
+}
+.playing.compact .controls {
+  margin: 4px 0;
+}
+.playing.compact #arena {
+  height: clamp(190px, calc(var(--vh) - 170px), 405px);
+}
+@media (max-width: 550px) {
+  #typing {
+    padding: 0 9px;
+    gap: 5px;
+  }
+  #guide {
+    font-size: min(15px, 3.65vw);
+  }
+  #guide span:only-child {
+    font-size: 13px;
+  }
+}
+@media (min-width: 731px) {
+  .dropdown:not(:first-child) {
+    flex-shrink: 0;
+  }
+}
