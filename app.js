@@ -126,7 +126,7 @@ function controls() {
             ? languageLogo(label)
             : `<span class="bars ${label}"><i></i><i></i><i></i></span>`;
       return `<div class="dropdown">
-      <button class="select" aria-expanded="false" aria-controls="menu-${key}" aria-label="${key} · ${label}">${sign}<span>${label}</span>${icon('chevron-down')}</button>
+      <button class="select" title="${label}" aria-expanded="false" aria-controls="menu-${key}" aria-label="${key} · ${label}">${sign}<span>${label}</span>${icon('chevron-down')}</button>
       <div class="menu" id="menu-${key}" hidden>${options.map((value) => `<button data-setting="${key}" data-value="${value}" aria-pressed="${value === label}">${value}${value === label ? icon('check') : ''}</button>`).join('')}</div></div>`;
     })
     .join('');
@@ -151,7 +151,10 @@ document.addEventListener('click', (e) => {
   const button = e.target.closest('button');
   const opening = button?.matches('.select') && button.nextElementSibling.hidden;
   closeMenus();
-  if (!button) return;
+  if (!button) {
+    if (game && !paused && !e.target.closest('footer,dialog')) input.focus({ preventScroll: true });
+    return;
+  }
   if (opening) {
     button.nextElementSibling.hidden = false;
     button.setAttribute('aria-expanded', true);
@@ -178,6 +181,7 @@ function transition(playing) {
   for (const id of ['selectors', 'duration', 'launch', 'rest']) $('#' + id).hidden = playing;
   for (const id of ['typing', 'roundInfo']) $('#' + id).hidden = !playing;
   document.body.classList.toggle('playing', playing);
+  if (!playing) document.body.classList.remove('compact');
   $('#feedback').textContent = '';
   $('#drops').replaceChildren();
 }
@@ -288,15 +292,23 @@ function ensureVisible() {
     $('.game').scrollIntoView({ block: 'end' });
 }
 window.visualViewport?.addEventListener('resize', () => {
-  document.body.style.setProperty('--vh', window.visualViewport.height + 'px');
+  const visibleHeight = window.visualViewport.height;
+  document.body.style.setProperty('--vh', visibleHeight + 'px');
+  document.body.classList.toggle('compact', !!game && visibleHeight < 580);
   ensureVisible();
 });
 $('#start').onclick = start;
-$('.game').onclick = () => {
-  if (game && !paused) input.focus({ preventScroll: true });
-};
+// A privacy dialog must not leave the round running in the background.
+$('privacy-settings').addEventListener(
+  'click',
+  () => {
+    if (game && !paused) pause();
+  },
+  true,
+);
 function updateDrops() {
   const root = $('#drops');
+  const viewport = String(root.clientWidth);
   for (const chip of [...root.children]) {
     if (!game.live.some((item) => item.id === +chip.dataset.id)) chip.remove();
   }
@@ -321,8 +333,8 @@ function updateDrops() {
     const classes = 'chip falling' + (active ? ' active' : '') + (progress > 0.78 ? ' danger' : '');
     if (chip.className !== classes) chip.className = classes;
     const x = [50, 23, 77, 41, 70, 29][entry.id % 6];
-    if (!chip.style.left || chip.dataset.viewport !== String(root.clientWidth)) {
-      chip.dataset.viewport = root.clientWidth;
+    if (!chip.style.left || chip.dataset.viewport !== viewport) {
+      chip.dataset.viewport = viewport;
       chip.style.setProperty('--chars', entry.text.length);
       chip.style.left = `clamp(${chip.offsetWidth / 2 + 5}px,${x}%,calc(100% - ${chip.offsetWidth / 2 + 5}px))`;
     }
@@ -372,7 +384,9 @@ function type(key) {
   const before = game.score;
   const result = game.type(key);
   if (result === 'error') {
-    feedback('Wrong key');
+    const target = game.target;
+    const expected = target?.text[target.progress];
+    feedback(expected ? 'Type ' + (expected === ' ' ? 'Space' : expected) : 'Wrong key');
     $('#typing').animate([{ background: '#712c42' }, { background: '#13141e' }], 250);
     tone(115, 0.1, 0.06);
   } else if (result === 'cleared') {
