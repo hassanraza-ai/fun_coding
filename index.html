@@ -48,6 +48,7 @@
         <h1 class="sr">CodeRush typing arena</h1>
         <div class="controls">
           <div id="selectors"></div>
+          <button id="mode" class="btn" aria-haspopup="dialog"></button>
           <div id="duration" role="group" aria-label="Round length"></div>
           <div id="roundInfo" hidden></div>
         </div>
@@ -76,6 +77,7 @@
           </div>
           <div id="arena">
             <div id="particles" aria-hidden="true"></div>
+            <div id="stage" aria-hidden="true"></div>
             <div id="drops"></div>
             <img id="cat" src="assets/runner.svg" alt="" />
             <div id="launch">
@@ -87,7 +89,10 @@
             <div id="feedback" role="status"></div>
           </div>
           <div id="rest">
-            <span><i data-icon="keyboard"></i>Type the code before its timer runs out.</span>
+            <span
+              ><i data-icon="keyboard"></i
+              ><span id="hint">Type the code before its timer runs out.</span></span
+            >
             <span><i data-icon="trophy"></i>Best score <b id="record">0</b></span>
           </div>
           <div id="typing" hidden>

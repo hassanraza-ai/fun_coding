@@ -220,3 +220,69 @@ test('partial progress, failed keys and timeouts count once per category', () =>
     );
   }
 });
+
+function clearItem(game, index = 0) {
+  const e = game.live[index];
+  for (const char of e.text.slice(e.progress)) game.type(char);
+  assert.equal(e.status, 'cleared');
+  game.advance(game.elapsed);
+  return e;
+}
+
+test('Remix moves through waves, preserving bonuses, preview order and individual records', () => {
+  const g = new Round({ ...config, path: 'Remix' });
+  g.advance(0);
+  assert.equal(g.mode, 'Pulse');
+  clearItem(g);
+  assert.equal(g.mode, 'Volley');
+  assert.equal(g.live.length, 3);
+  assert.equal(new Set(g.live.map((e) => e.text[0])).size, 3);
+  assert.equal(new Set(g.live.map((e) => e.deadline)).size, 1);
+  clearItem(g, 2);
+  clearItem(g, 0);
+  assert.equal(clearItem(g).bonus, 50);
+  assert.equal(g.mode, 'Relay');
+  const next = g.relayQueue[0];
+  g.advance(1);
+  clearItem(g);
+  assert.equal(g.live[0].text, next.text);
+  assert.equal(g.live[0].start, 1);
+  clearItem(g);
+  assert.equal(clearItem(g).bonus, 50);
+  assert.equal(g.mode, 'Pulse');
+  assert.equal(g.wave, 4);
+  assert.equal(g.cleared, 7);
+  assert.equal(
+    g.score,
+    g.log.reduce((s, x) => s + x.points, 0),
+  );
+});
+test('Pulse refills a quarter second per hit and wrong keys never refill', () => {
+  const g = new Round({ ...config, path: 'Pulse' });
+  g.advance(0);
+  const e = g.live[0],
+    initial = e.deadline;
+  g.advance(1);
+  g.type('~');
+  assert.equal(e.deadline, initial);
+  g.type(e.text[0]);
+  assert.equal(e.deadline, initial + 0.25);
+  g.advance(initial);
+  assert.equal(g.live[0], e);
+  g.advance(initial + 0.25);
+  assert.equal(g.missed, 1);
+  assert.equal(g.wave, 2);
+});
+test('Volley expires together and a missed Relay card prevents the bonus', () => {
+  const g = new Round({ ...config, path: 'Remix', duration: 60 });
+  g.advance(0);
+  clearItem(g);
+  g.advance(g.live[0].deadline);
+  assert.equal(g.mode, 'Relay');
+  assert.equal(g.missed, 3);
+  g.advance(g.live[0].deadline);
+  clearItem(g);
+  assert.equal(clearItem(g).bonus, undefined);
+  assert.equal(g.missed, 4);
+  assert.equal(g.mode, 'Pulse');
+});

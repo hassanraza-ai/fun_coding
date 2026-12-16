@@ -7,18 +7,25 @@ A typing game built around 100 classic algorithm problems. Practice Python, Java
 ## Play a round
 
 1. Choose **Random mix**, a topic, or a specific problem from **Challenges**. Each problem has an example, a solution idea, complexity notes, typing fragments and a link to the full exercise on LeetCode.
-2. Select a language, speed and round length (30, 60 or 120 seconds). Press **Enter** or **Start game**.
+2. Pick a game mode, language, speed and round length (30, 60 or 120 seconds). Press **Enter** or **Start game**.
 3. Type a snippet’s first character to lock on. Match case, punctuation and spaces. A mistake counts immediately. Type the right character to continue.
-4. Press **Tab** or tap **Switch** to change targets. Your progress on each stays in place. **Esc** pauses play. Switching tabs also pauses the game.
+4. Click a live snippet, press **Tab** or tap **Switch** to change targets. Your progress on each stays in place. **Esc** pauses play. Switching tabs also pauses the game.
 5. Review your results and select a problem in the breakdown to practice it again.
 
-Easy, Normal and Hard give each snippet 16, 11 and 7 seconds respectively. Up to three snippets can be on screen. Use the fullscreen button in the header for a larger arena. A larger in-page view is used if the browser cannot enter fullscreen.
+Easy, Normal and Hard set base timers of 16, 11 and 7 seconds respectively. Up to three snippets can be on screen. Use the fullscreen button in the header for a larger arena. A larger in-page view is used if the browser cannot enter fullscreen.
 
 ## Customize the arena
 
-Settings offers **Rain** (falling), **Drift** (side-to-side descent), **Rise** (ascending) and **Portals** (fixed locations). Shuffle rotates through all four before repeating. Snippets have four entrance animations. Turn motion off for stationary targets with timing bars. You can also switch scenes, set code size, change highlighting, disable spark effects, adjust audio volume and mute typing or all sounds.
+Choose **Remix** on the play screen to cycle through these three mechanics during a single round. Each one is also available separately.
 
-The game plays a shuffled set of 26 distinct sounds for button presses and a separate shuffle for correct keys. Six more cues cover clears, errors, misses and the end of a round. All sounds come from [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), released under CC0. The WAVs were sourced from [Calinou's conversion](https://github.com/Calinou/kenney-interface-sounds/tree/4596a49eaf5a533948d49a47467f606bcdea70ff). Run scripts/audio.py with that checkout as its argument and FFmpeg installed to rebuild the normalized mono WAV and sprite index.
+- **Pulse** presents one target in a countdown ring. Each correct key restores a quarter second, capped at 65% of the base timer.
+- **Volley** fans out three targets with one shared clock set to 160% of the base timer. Clear them in any order.
+- **Relay** previews the next snippet while you type the center card. Three cards appear in sequence, each with 80% of the base timer. Preview time does not count against the next card.
+- Clearing all three snippets in a Volley or Relay earns a 50-point bonus on the third clear.
+
+Four classic modes use the full base timer per snippet. Try **Rain** (falling), **Drift** (side-to-side descent), **Rise** (ascending) and **Portals** (fixed locations). Turn motion off for stationary targets with timing bars. You can also switch scenes, set code size, change highlighting, disable spark effects, adjust audio volume and mute typing or all sounds.
+
+Button presses and correct keystrokes share the same shuffled set of 26 short mechanical clicks, each with a consistent key-down sound and a different accent. Wrong keys play a distinct bleep. Muting typing alone leaves error feedback on. Six more cues cover clears, errors, misses and the end of a round. All sounds come from [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), released under CC0. The WAVs were sourced from [Calinou's conversion](https://github.com/Calinou/kenney-interface-sounds/tree/4596a49eaf5a533948d49a47467f606bcdea70ff). Run scripts/audio.py with that checkout as its argument and FFmpeg installed to rebuild the normalized mono WAV and sprite index.
 
 ## Progression
 
@@ -33,7 +40,7 @@ The game plays a shuffled set of 26 distinct sounds for button presses and a sep
 - Clearing a snippet earns 10 points per character plus 5 points per preceding clear in the current streak, capped at 50 bonus points. A wrong key or an expired snippet resets the streak. Unfinished snippets at the buzzer carry no penalty.
 - Accuracy is correct keys divided by attempted keys. Before locking on, a wrong key is attributed to the oldest snippet. The game stores the expected character and a count, never a log of the wrong characters typed.
 - WPM is correct characters divided by five and by the number of minutes played. Five-second slices show pace, errors, clears and misses. Partial progress contributes to WPM.
-- Reports show each topic, snippet, elapsed time, key count, errors, points, best streak and a recommended retry. The timing section measures from appearance, including any time spent on other targets. Previous-round comparisons match the topic or problem, language, speed and duration.
+- Reports show each topic, snippet, elapsed time, key count, errors, points, best streak and a recommended retry. The timing section measures from appearance, including any time spent on other targets. Previous-round comparisons match the topic or problem, language, speed, game mode and duration.
 - **My stats** shows totals, language breakdowns, most frequently missed keys and problems to practice. Expand a topic to see each problem. Clear rate counts clears divided by clears plus timeouts. Error-free rate measures clean clears among all clears.
 - Totals persist beyond the 30 detailed recent reports in this browser. Existing players start with the available saved rounds and retain their all-time record. Earlier discarded rounds cannot be reconstructed. Clearing history removes reports, XP, stars and totals.
 
@@ -80,6 +87,7 @@ Run the game tests with Node 22.12 or newer. The optional UI test uses Python Pl
 node --test tests/game.test.mjs
 python tests/browser.py
 python tests/upgrade.py
+python tests/remix.py
 ```
 
 - **challenges.js** and **more.js** hold the bank. The final entry field in more.js is the 1-based problem tier. Keep snippet indices stable for saved stars. Add an entry with a unique slug, problem notes and three pipe-separated sets of short ASCII fragments. Include at least five snippets with three distinct initial characters per language.
