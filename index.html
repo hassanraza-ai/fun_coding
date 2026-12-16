@@ -13,6 +13,7 @@
     <link rel="preload" href="./assets/sunset.png" as="image" media="(min-width:551px)" />
     <link rel="preload" href="./assets/portrait.png" as="image" media="(max-width:550px)" />
     <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./upgrade.css" />
     <script type="module" src="./app.js"></script>
     <script defer src="./analytics-consent.js"></script>
   </head>
@@ -33,6 +34,9 @@
           </button>
           <span class="divider"></span>
           <button id="sound" aria-label="Sound"><i data-icon="volume-2"></i></button>
+          <button id="fullscreen" title="Enter fullscreen" aria-label="Enter fullscreen">
+            <i data-icon="maximize"></i>
+          </button>
           <button id="settings" title="Settings" aria-label="Settings">
             <i data-icon="settings"></i>
           </button>
@@ -83,9 +87,7 @@
             <div id="feedback" role="status"></div>
           </div>
           <div id="rest">
-            <span
-              ><i data-icon="keyboard"></i>Type the falling code before it hits the ground.</span
-            >
+            <span><i data-icon="keyboard"></i>Type the code before its timer runs out.</span>
             <span><i data-icon="trophy"></i>Best score <b id="record">0</b></span>
           </div>
           <div id="typing" hidden>
@@ -94,7 +96,7 @@
             <input
               id="input"
               type="text"
-              aria-label="Type falling code"
+              aria-label="Type the code"
               data-clarity-mask="true"
               autocomplete="off"
               autocapitalize="off"
