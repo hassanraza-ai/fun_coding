@@ -1,0 +1,568 @@
+#sessionBar,
+.sessionActions,
+.editorHeader,
+.editorFooter,
+.fileTab,
+.timeGrid button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#sessionBar {
+  margin-top: clamp(14px, 2.6vh, 28px);
+  gap: 16px;
+}
+#sessionBar .toggle {
+  flex-shrink: 0;
+}
+#sessionBar .toggle button {
+  gap: 7px;
+  height: 33px;
+}
+#sessionBar .toggle button:hover,
+.timeGrid button:hover,
+#review:hover {
+  color: white;
+  background: #2d3041;
+}
+#timerOptions {
+  margin-left: auto;
+  color: var(--gold);
+  font: 600 14px var(--mono);
+  gap: 10px;
+}
+#timerOptions svg:last-child,
+#roadmaps svg:last-child {
+  width: 14px;
+  color: var(--muted);
+}
+.routeHint {
+  color: var(--muted);
+  font-size: 13px;
+}
+#play .controls {
+  margin: 12px 0 16px;
+}
+.playing #play .controls {
+  margin-top: 18px;
+}
+#reset {
+  color: #ffa47a;
+  border-color: #764636;
+  background: #34221f;
+}
+#reset:hover {
+  background: #51291f;
+}
+#roundInfo > span,
+#editorTitle,
+#filename {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sessionActions {
+  flex-shrink: 0;
+}
+.timeGrid,
+.timeFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 18px 0;
+}
+.timeGrid button,
+.timeFields input {
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 12px 10px;
+  color: #dfdeef;
+  background: #1e202d;
+  font-size: 13px;
+}
+.timeGrid button {
+  justify-content: space-between;
+}
+.timeGrid button b {
+  color: var(--muted);
+  font: 500 13px var(--mono);
+}
+.timeGrid button[aria-pressed='true'] {
+  border-color: var(--hot);
+  background: #382623;
+}
+.timeGrid button[aria-pressed='true'] b {
+  color: #ffad80;
+}
+.timeFields label {
+  color: var(--muted);
+  font-size: 13px;
+}
+.timeFields input {
+  display: block;
+  width: 100%;
+  font: 500 17px var(--mono);
+  margin-top: 7px;
+  background: #10111b;
+}
+#timeNote {
+  font-size: 13px;
+}
+#timeNote.bad {
+  color: var(--red);
+}
+#setTimer .line button {
+  flex: 1;
+  height: 46px;
+}
+.routeOrder ol {
+  max-height: 23dvh;
+  overflow: auto;
+  padding-left: 24px;
+  font-size: 14px;
+  line-height: 1.9;
+}
+#editor {
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: #10111c;
+  overflow: hidden;
+  contain: size;
+  grid-column: 2;
+  grid-row: 2/4;
+  border-left: 1px solid #34354a;
+}
+.editorHeader,
+.editorFooter {
+  justify-content: space-between;
+  padding: 9px 16px;
+  background: #1a1b28;
+}
+.editorHeader {
+  font: 600 16px var(--heading);
+  padding-right: 10px;
+}
+#review {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  color: #b3b2ce;
+  border-radius: 7px;
+}
+#review svg,
+.fileTab svg {
+  width: 17px;
+}
+.fileTab,
+.editorFooter {
+  font: 500 12px var(--mono);
+  color: var(--muted);
+}
+.fileTab {
+  padding: 8px 16px;
+  background: #141623;
+}
+#editorCount {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.fileTab svg,
+#completedCount {
+  color: var(--green);
+  flex-shrink: 0;
+}
+.fileProgress {
+  height: 3px;
+  background: #262839;
+}
+.fileProgress i {
+  display: block;
+  height: 100%;
+  background: var(--green);
+}
+body:not(.still) .fileProgress i {
+  transition: width 0.21s;
+}
+.source {
+  flex: 1;
+  position: relative;
+  overflow: auto;
+  padding-block: 10px;
+  color: #e6e8f8;
+  scrollbar-color: #414459 transparent;
+  scrollbar-width: thin;
+}
+.sourceLine {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  border-left: 3px solid transparent;
+}
+.sourceLine code,
+.sourceLine > span {
+  font: 500 14px/1.82 var(--mono);
+  font-variant-ligatures: none;
+  white-space: pre;
+  padding-right: 16px;
+}
+.sourceLine > span {
+  min-width: 48px;
+  text-align: right;
+  user-select: none;
+  color: #747796;
+  position: sticky;
+  left: 0;
+  background: #10111c;
+}
+.scaffold {
+  color: #b6b7d2;
+}
+.hole {
+  color: #505474;
+}
+.currentLine,
+.currentLine > span {
+  background: #312329;
+  border-color: var(--hot);
+}
+.currentLine > span,
+.currentLine .hole {
+  color: #ffa273;
+}
+dialog.review {
+  width: min(780px, 94vw);
+}
+#filePicker {
+  width: 100%;
+  margin: 20px 0 12px;
+  text-overflow: ellipsis;
+}
+#fileView {
+  max-height: 46dvh;
+  background: #10111c;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+pre.example {
+  overflow: auto;
+  max-height: 44dvh;
+  white-space: pre;
+}
+.programResults {
+  margin-top: 16px;
+  gap: 8px;
+}
+.card {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 172px;
+}
+.playing .game {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+}
+.playing #hud {
+  grid-column: 1/-1;
+}
+.playing #arena {
+  grid-column: 1;
+  grid-row: 2;
+}
+.playing #typing {
+  grid-column: 1;
+  grid-row: 3;
+  min-width: 0;
+  container-type: inline-size;
+}
+.playing #arena:before {
+  background-size: cover;
+}
+.playing #guide {
+  font-size: min(18px, 4.3cqw);
+}
+.playing #release kbd {
+  display: none;
+}
+body.playing #arena .falling {
+  font-size: min(var(--chip-size, 19px), calc(135cqw / var(--chars)));
+}
+[data-size='Large'] {
+  --chip-size: 23px;
+}
+[data-size='Compact'] {
+  --chip-size: 14px;
+}
+.charge {
+  max-height: 85cqw;
+}
+#ringStat {
+  position: absolute;
+  left: 50%;
+  top: 78%;
+  transform: translate(-50%, -50%);
+  font: 600 clamp(12px, 4.5cqh, 19px) var(--mono);
+  color: var(--accent, #ffca9b);
+  white-space: nowrap;
+}
+[data-play='Orbit'] {
+  --accent: #72e8ff;
+}
+[data-play='Shield'] {
+  --accent: #65efba;
+}
+[data-play='Surge'] {
+  --accent: #c9bbff;
+}
+[data-play='Surge']:has(.doubled) {
+  --accent: #ffca4b;
+}
+:is([data-play='Orbit'], [data-play='Shield'], [data-play='Surge']) .charge {
+  background: conic-gradient(white, var(--accent) var(--charge), #ffffff26 var(--charge));
+  box-shadow: 0 0 34px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+[data-play='Orbit'] .charge div:before {
+  inset: -3%;
+  border: 1px solid #a4e4ff66;
+  box-shadow: inset 0 0 12px #7de5ff55;
+}
+[data-play='Orbit'] .charge div:after {
+  inset: 8%;
+  border: 4px dotted #7de5ff60;
+}
+body:not(.still) [data-play='Orbit'] .charge div:before {
+  animation: turn 4s linear infinite;
+  border-top: 3px solid var(--accent);
+}
+[data-play='Shield'] .charge div {
+  background: radial-gradient(ellipse, #173f42fa, #101d2b);
+}
+[data-play='Shield'] .charge div:after {
+  inset: 7%;
+  border: 3px double #6eecbb9c;
+}
+[data-play='Surge'] .doubled .charge div {
+  background: radial-gradient(ellipse, #6a3041f0, #331836);
+}
+[data-play='Surge'] .doubled .charge div:before {
+  border: 3px dashed #ffda7377;
+}
+#arena:is([data-play='Orbit'], [data-play='Shield'], [data-play='Surge']) .falling {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 8px 30px #19102c96;
+  padding: 14px 20px;
+}
+#arena:is([data-play='Orbit'], [data-play='Shield'], [data-play='Surge']) .falling:after {
+  display: none;
+}
+@media (max-width: 1024px) {
+  .playing #guide {
+    font-size: min(16px, 4cqw);
+  }
+  .playing #typing {
+    padding-inline: 10px;
+    gap: 8px;
+  }
+  .playing #release {
+    font-size: 12px;
+  }
+}
+@media (max-width: 850px) {
+  .playing .game {
+    display: flex;
+    flex-direction: column;
+  }
+  .playing #hud {
+    order: 0;
+  }
+  .playing #arena {
+    order: 2;
+    height: clamp(225px, calc(100svh - 470px), 406px);
+  }
+  .playing #typing {
+    order: 3;
+  }
+  #editor {
+    height: clamp(140px, 21svh, 192px);
+    order: 1;
+    border: 0;
+    border-bottom: 1px solid var(--edge);
+  }
+  .editorHeader {
+    font-size: 14px;
+    padding: 3px 8px 3px 12px;
+  }
+  .fileTab {
+    padding: 3px 12px;
+    font-size: 11px;
+  }
+  .sourceLine code,
+  .sourceLine > span {
+    font-size: 12px;
+    line-height: 1.62;
+  }
+  .sourceLine > span {
+    min-width: 36px;
+    padding-right: 10px;
+  }
+  .editorFooter {
+    display: none;
+  }
+  .source {
+    padding-block: 4px;
+  }
+  .routeHint {
+    display: none;
+  }
+  #roundInfo small {
+    display: none;
+  }
+  #play .controls,
+  .playing #play .controls {
+    margin: 9px 0;
+  }
+}
+@media (max-width: 560px) {
+  .sessionActions {
+    gap: 5px;
+  }
+  #roundInfo {
+    gap: 4px;
+    font-size: 12px;
+  }
+  #roundInfo button,
+  #sessionBar .toggle button,
+  #timerOptions {
+    padding-inline: 8px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  #sessionBar {
+    gap: 5px;
+    margin-top: 12px;
+  }
+  #sessionBar .icon,
+  #roundInfo .icon {
+    width: 15px;
+  }
+  #timerOptions svg:last-child,
+  #roadmaps svg:last-child {
+    display: none;
+  }
+  .timeGrid button {
+    font-size: 12px;
+    gap: 5px;
+    padding: 10px 6px;
+    flex-direction: column;
+  }
+  #arena[data-play] #drops .falling {
+    padding: 9px 10px;
+  }
+  .playing #guide {
+    font-size: min(14px, 4.65cqw);
+  }
+  .playing #guide:has(~ #release:not([hidden])) {
+    font-size: 4.05cqw;
+  }
+  .playing #typing {
+    gap: 5px;
+    padding: 0 8px;
+  }
+  .programResults {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 365px) {
+  #sessionBar .toggle .icon {
+    display: none;
+  }
+}
+.playing.compact #play .controls {
+  margin: 3px 0;
+}
+@media (max-width: 850px) {
+  .playing.compact #editor {
+    height: 80px;
+  }
+  .playing.compact #editor .fileTab {
+    display: none;
+  }
+  .playing.compact #arena {
+    height: clamp(140px, calc(var(--vh) - 245px), 320px);
+  }
+}
+@container (max-height:240px) {
+  #arena[data-play] #drops .falling {
+    padding: 5px 8px;
+  }
+  #ringStat {
+    top: 83%;
+    font-size: 11px;
+  }
+}
+#review {
+  width: auto;
+  gap: 6px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+#timerOptions small {
+  font: 500 13px var(--heading);
+  color: #dddcea;
+}
+#mapSessions {
+  margin-top: 14px;
+}
+@media (max-width: 850px) {
+  #sessionBar:has(.isRoute) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  #sessionBar .isRoute {
+    display: block;
+    grid-row: 2;
+    grid-column: 1/-1;
+    text-align: center;
+  }
+  #sessionBar .toggle {
+    width: fit-content;
+  }
+}
+@media (max-width: 560px) {
+  #timerOptions small {
+    display: none;
+  }
+}
+#cards .card,
+dialog p,
+.practice span,
+.topicStats,
+.recap {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 730px) {
+  #cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 850px) {
+  .playing.compact #hud {
+    height: 48px;
+  }
+  .playing.compact #play .game #arena {
+    height: clamp(126px, calc(var(--vh) - 235px), 341px);
+  }
+}
+@container (max-height:165px) {
+  #ringStat {
+    top: 89%;
+    font-size: 10px;
+  }
+  #arena #drops .falling {
+    font-size: min(13px, calc(122cqw / var(--chars)));
+    padding: 4px 6px;
+  }
+}

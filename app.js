@@ -13,8 +13,9 @@ import {
   percentOf,
   level,
 } from './progress.js';
-import { challenges, topics, languages, tiers } from './challenges.js';
-import { Round, levels, waveModes, clock, accuracy, speed, pool } from './game.js';
+import { template, templates, timerPresets, validDuration } from './program.js';
+import { challenges, topics, languages, tiers, bySlug } from './challenges.js';
+import { Round, levels, ringModes, waveModes, clock, accuracy, speed, pool, plan } from './game.js';
 
 const $ = (selector) => document.querySelector(selector);
 const all = (selector) => [...document.querySelectorAll(selector)];
@@ -26,11 +27,11 @@ const esc = (value) =>
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
-const find = (slug) => challenges.find((c) => c.slug === slug);
+const find = (slug) => bySlug.get(slug);
 const count = (n) => n.toLocaleString('en-US');
 const quantity = (n, word, plural = word + 's') => count(n) + ' ' + (n === 1 ? word : plural);
-const nameOf = (c) => find(c.slug)?.title || c.topic || 'Random mix';
-const describe = (c) => [nameOf(c), c.language, c.level, c.duration + 's'].join(' · ');
+const nameOf = (c) => template(c.route)?.name || find(c.slug)?.title || c.topic || 'Random mix';
+const describe = (c) => [nameOf(c), c.language, c.level, clock(c.duration)].join(' · ');
 const dialog = $('#dialog');
 const input = $('#input');
 let page = 'play',
@@ -56,12 +57,20 @@ function save(key, data) {
     storageOK = false;
   }
 }
-const defaults = { language: 'Python', topic: '', slug: '', duration: 60, level: 'Normal' };
+const defaults = {
+  language: 'Python',
+  topic: '',
+  slug: '',
+  route: '',
+  duration: 60,
+  level: 'Normal',
+};
 const config = read('config', { ...defaults });
 if (
   !languages.includes(config.language) ||
   !Object.hasOwn(levels, config.level) ||
-  ![30, 60, 120].includes(config.duration) ||
+  !validDuration(config.duration) ||
+  (config.route && !template(config.route)) ||
   (config.slug && !find(config.slug)) ||
   (config.topic && !topics.includes(config.topic))
 )
@@ -72,14 +81,17 @@ const prefs = {
   syntax: true,
   keys: true,
   volume: 55,
-  path: 'Remix',
+  path: 'Pulse',
   particles: true,
   world: 'Sunset',
   size: 'Regular',
   ...read('prefs', {}),
 };
 const modes = {
-  Remix: ['sparkles', 'Rotate through Pulse, Volley and Relay in one round.'],
+  Remix: ['sparkles', 'Cycle through four ring modes, Volley and Relay.'],
+  Orbit: ['circle-dot', 'Every four consecutive correct keys restore 1.5 seconds.'],
+  Shield: ['gem', 'Spend a shield on timeout. Earn one for each perfect clear.'],
+  Surge: ['zap', 'Clear before the halfway mark for double character points.'],
   Pulse: ['activity', 'Type a single target. Each correct key refills the ring.'],
   Volley: ['target', 'Clear all three targets in any order before the shared timer runs out.'],
   Relay: ['chevrons-right', 'Type three in sequence. Watch the next snippet slide into place.'],
@@ -176,18 +188,215 @@ function languageLogo(language) {
   return icon('code-xml');
 }
 const selectors = {
-  topic: ['Random mix', ...topics],
+  topic: ['All topics', ...topics],
   language: languages,
   level: Object.keys(levels),
 };
+function routeDone(route, language = config.language) {
+  return profile.routes?.[language]?.[route] || [];
+}
+function sessionBar() {
+  const route = template(config.route);
+  $('#sessionBar').innerHTML = `<div class="toggle">
+  <button id="random" aria-pressed="${!route && !config.slug}">${icon('shuffle')}Random</button>
+  <button id="roadmaps" aria-pressed="${!!route}">${icon('route')}Roadmap ${icon('chevron-down')}</button></div>
+  <span class="routeHint ${route ? 'isRoute' : ''}">${route ? route.name + ' · ' + routeDone(route.id).length + '/' + route.slugs.length + ' solved' : config.slug ? 'Repeat one program' : 'One problem at a time until the clock runs out'}</span>
+  <button class="btn" id="timerOptions" aria-label="Customize timer">${icon('timer')}<small>Timer</small><span>${clock(config.duration)}</span>${icon('chevron-down')}</button>`;
+  $('#random').onclick = () => {
+    config.route = '';
+    config.slug = '';
+    config.topic = '';
+    controls();
+  };
+  $('#roadmaps').onclick = pickRoute;
+  $('#timerOptions').onclick = timerOptions;
+}
+function pickRoute() {
+  modal(
+    'Roadmap templates',
+    `<p>Follow a sequence in ${config.language}. Completed problems move to the end the next time you play. Your session clock runs across problems.</p>
+ <div class="modeList">${templates.map((t) => `<button data-route="${t.id}" aria-pressed="${config.route === t.id}">${icon('route')}<span>${t.name}<small>${t.summary}</small><small>${routeDone(t.id).length}/${t.slugs.length} solved · Next · ${find(plan({ route: t.id }, routeDone(t.id))[0]).title}</small></span>${icon('chevron-right')}</button>`).join('')}</div>`,
+  );
+  all('[data-route]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        Object.assign(config, { route: b.dataset.route, slug: '', topic: '' });
+        dismiss();
+        navigate('play');
+        timerOptions();
+      }),
+  );
+}
+function timerOptions() {
+  const route = template(config.route);
+  const selected = route ? plan(config, routeDone(config.route)) : null;
+  modal(
+    'Session timer',
+    `<p>${route ? route.name : nameOf(config)} · ${config.language} · ${prefs.path}</p>
+ ${route ? `<details class="routeOrder"><summary>Up next · ${find(selected[0]).title}</summary><ol>${selected.map((s) => `<li>${find(s).title} ${routeDone(config.route).includes(s) ? '✓' : ''}</li>`).join('')}</ol></details>` : ''}
+ <div class="timeGrid">${timerPresets.map(([name, n]) => `<button data-preset="${n}" aria-pressed="${config.duration === n}">${name}<b>${clock(n)}</b></button>`).join('')}</div>
+ <form id="setTimer">
+ <div class="timeFields"><label>Minutes<input type="number" id="minutes" min="0" max="60" step="1" required value="${Math.floor(config.duration / 60)}"></label>
+ <label>Seconds<input type="number" id="seconds" min="0" max="59" required value="${config.duration % 60}"></label></div>
+ <p id="timeNote" role="status">Set any duration from 10 seconds to 60 minutes. Pausing freezes both clocks.</p>
+ <div class="line"><button class="btn" type="submit">Apply</button><button class="primary" value="play" type="submit">${icon('play')}Start now</button></div>
+ </form>`,
+  );
+  const value = () => Number($('#minutes').value) * 60 + Number($('#seconds').value);
+  function update() {
+    all('[data-preset]').forEach((b) =>
+      b.setAttribute('aria-pressed', value() === +b.dataset.preset),
+    );
+    $('#timeNote').classList.toggle('bad', !validDuration(value()));
+  }
+  $('#setTimer').oninput = update;
+  all('[data-preset]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        const n = +b.dataset.preset;
+        $('#minutes').value = Math.floor(n / 60);
+        $('#seconds').value = n % 60;
+        update();
+      }),
+  );
+  $('#setTimer').onsubmit = (e) => {
+    e.preventDefault();
+    if (!validDuration(value())) {
+      update();
+      $('#seconds').focus();
+      return;
+    }
+    config.duration = value();
+    dismiss();
+    controls();
+    if (e.submitter?.value === 'play') start();
+  };
+}
+const extension = { Python: 'py', JavaScript: 'js', 'C++': 'cpp' };
+function fileHTML(file, fileIndex, lang, log) {
+  const program = find(file.slug).program(lang);
+  const done = new Set(
+    log.filter((e) => e.file === fileIndex && e.status === 'cleared').map((e) => e.index),
+  );
+  return program.lines
+    .map(({ raw, parts }, n) => {
+      let code = '',
+        offset = 0;
+      for (const part of parts) {
+        code += esc(raw.slice(offset, part.start));
+        code += done.has(part.index)
+          ? syntax(part.text)
+          : `<span class="hole">${'·'.repeat(part.text.length)}</span>`;
+        offset = part.start + part.text.length;
+      }
+      code += esc(raw.slice(offset));
+      return `<div class="sourceLine ${parts.length ? '' : 'scaffold'}" data-line="${n}"><span>${n + 1}</span><code>${code}</code></div>`;
+    })
+    .join('');
+}
+function fileName(slug, lang) {
+  return slug.replaceAll('-', '_') + '.' + extension[lang];
+}
+function reviewFiles(files, lang, log, index = files.length - 1) {
+  modal(
+    'Program files',
+    `<select aria-label="Program file" id="filePicker">${files.map((f, i) => `<option value="${i}" ${i === index ? 'selected' : ''}>${i + 1}. ${find(f.slug).title} · ${f.complete ? 'Complete' : f.skipped ? 'Skipped' : 'In progress'}</option>`).join('')}</select>
+ <div id="fileView" class="source" data-clarity-mask="true"></div>
+ <p>Dots mark code you haven’t typed. Indentation and structural braces are automatic. These are reference solutions for a coding judge.</p>
+ <a class="link" href="https://github.com/hassanraza-ai/fun_coding/tree/main/programs" target="_blank" rel="noopener noreferrer">Solution credits &amp; MIT licenses</a>
+ <button class="primary full" id="backFromFiles">${game ? 'Resume' : 'Close'}</button>`,
+  );
+  dialog.classList.add('review');
+  $('#filePicker').onchange = () => {
+    const i = +$('#filePicker').value;
+    $('#fileView').innerHTML = fileHTML(files[i], i, lang, log);
+    $('#fileView').scrollTop = 0;
+    $('#fileView').scrollLeft = 0;
+  };
+  $('#filePicker').onchange();
+  $('#backFromFiles').onclick = dismiss;
+}
+function editor() {
+  const active = game.target || game.live[0];
+  if (!active) return;
+  const el = $('#editor');
+  // Hold a completed file briefly so the last line is visible. Starting the
+  // next target switches the editor immediately, without pausing the timer.
+  const previous = game.files.at(-2);
+  const showingCompleted =
+    previous?.complete &&
+    !game.current.cleared &&
+    game.elapsed - previous.end < 1.5 &&
+    !active.progress &&
+    !game.target;
+  const index = game.files.length - (showingCompleted ? 2 : 1);
+  const file = game.files[index];
+  const focus = showingCompleted
+    ? game.log.findLast((e) => e.file === index && e.status === 'cleared')
+    : active;
+
+  const key = [index, game.cleared, active.id, prefs.syntax].join(':');
+  if (el.dataset.key === key) return;
+  const changed = el.dataset.file !== String(index);
+  el.dataset.key = key;
+  el.dataset.file = index;
+  const lang = game.config.language;
+  const source = $('#liveCode');
+  const total = find(file.slug).program(lang).tasks.length;
+  $('#editorTitle').textContent = (showingCompleted ? '✓ ' : '') + find(file.slug).title;
+  $('#filename').textContent = fileName(file.slug, lang);
+  $('#editorCount').textContent = file.cleared + ' / ' + total;
+  $('#editorBar').style.width = (100 * file.cleared) / total + '%';
+  $('#completedCount').textContent = game.files.filter((f) => f.complete).length + ' solved';
+  $('#lineNumber').textContent = showingCompleted ? 'Complete' : 'Ln ' + (active.line + 1);
+  if (
+    changed ||
+    source.dataset.score !== String(game.cleared) ||
+    source.dataset.syntax !== String(prefs.syntax)
+  ) {
+    source.innerHTML = fileHTML(file, index, lang, game.log);
+    source.dataset.score = game.cleared;
+    source.dataset.syntax = prefs.syntax;
+    const last = game.log.findLast((item) => item.file === index && item.status === 'cleared');
+    if (last && prefs.motion)
+      source.children[last.line].animate(
+        [{ background: '#156253' }, { background: 'transparent' }],
+        520,
+      );
+  }
+  source.querySelector('.currentLine')?.classList.remove('currentLine');
+  const row = source.children[focus.line];
+  if (!showingCompleted) row.classList.add('currentLine');
+  source.scrollTop = row.offsetTop - source.clientHeight * 0.45;
+  source.scrollLeft = Math.max(0, focus.column * 8 - source.clientWidth * 0.28);
+}
+function resetRound() {
+  if (!game) return;
+  const mode = game.config.path,
+    order = game.order;
+  stop();
+  start(mode, order);
+}
+function skipProgram() {
+  if (!advance()) return;
+  game.skip();
+  updateDrops();
+  guide();
+  updateHud();
+  input.focus({ preventScroll: true });
+  feedback('Skipped');
+}
 function controls() {
+  sessionBar();
   save('config', config);
   $('#selectors').innerHTML = Object.entries(selectors)
+    .filter(([key]) => key !== 'topic' || !config.route)
     .map(([key, options]) => {
-      const label = key === 'topic' ? nameOf(config) : config[key];
+      const label =
+        key === 'topic' ? find(config.slug)?.title || config.topic || 'All topics' : config[key];
       const sign =
         key === 'topic'
-          ? icon(label === 'Random mix' ? 'shuffle' : 'layers')
+          ? icon('layers')
           : key === 'language'
             ? languageLogo(label)
             : `<span class="bars ${label}"><i></i><i></i><i></i></span>`;
@@ -230,8 +439,11 @@ document.addEventListener('click', (e) => {
   if (dest) return navigate(dest);
   if (game) return;
   if (setting) {
-    config[setting] = value === 'Random mix' ? '' : value;
-    if (setting === 'topic') config.slug = '';
+    config[setting] = value === 'All topics' ? '' : value;
+    if (setting === 'topic') {
+      config.slug = '';
+      config.route = '';
+    }
     controls();
     $('#start').focus({ preventScroll: true });
   }
@@ -244,12 +456,15 @@ document.addEventListener('focusin', (e) => {
   if (!e.target.closest('.dropdown')) closeMenus();
 });
 function transition(playing) {
-  for (const id of ['selectors', 'mode', 'duration', 'launch', 'rest'])
+  for (const id of ['sessionBar', 'selectors', 'mode', 'duration', 'launch', 'rest'])
     $('#' + id).hidden = playing;
-  for (const id of ['typing', 'roundInfo']) $('#' + id).hidden = !playing;
+  for (const id of ['editor', 'typing', 'roundInfo']) $('#' + id).hidden = !playing;
   document.body.classList.toggle('playing', playing);
   if (!playing) document.body.classList.remove('compact');
   $('#feedback').textContent = '';
+  $('#editor').removeAttribute('data-key');
+  $('#editor').removeAttribute('data-file');
+  $('#liveCode').replaceChildren();
   $('#stage').replaceChildren();
   $('#stage').removeAttribute('data-id');
   $('#arena').removeAttribute('data-play');
@@ -284,16 +499,21 @@ $('#particles').innerHTML = Array.from(
 ).join('');
 function preview() {
   if (game || page !== 'play') return;
-  const choices = [...new Set(pool(config).map((s) => s.text))].sort((a, b) => a.length - b.length);
+  const selected = config.route
+    ? { ...config, route: '', slug: plan(config, routeDone(config.route))[0] }
+    : config;
+  const choices =
+    selected.slug || selected.topic
+      ? [...new Set(pool(selected).map((s) => s.text))].sort((a, b) => a.length - b.length)
+      : [];
   const defaults = {
     Python: ['for i in range(n):', 'stack.pop()', 'return mid', 'if x in seen:', 'left += 1'],
     JavaScript: ['let i = 0;', 'stack.pop()', 'return mid;', 'if (x !== 0)', 'left++;'],
     'C++': ['int i = 0;', 'st.pop();', 'return mid;', 'if (x != 0)', '++left;'],
   };
-  const items =
-    config.topic || config.slug
-      ? [3, 1, 2, 4, 0].map((i) => choices[i])
-      : defaults[config.language];
+  const items = choices.length
+    ? [3, 1, 2, 4, 0].map((i) => choices[i % choices.length])
+    : defaults[config.language];
   const small = $('#arena').clientWidth < 670;
   const spots = small
     ? [
@@ -335,24 +555,30 @@ function updateHud() {
     if (el.textContent !== String(value)) el.textContent = value;
   }
 }
-function start(mode = prefs.path) {
+function start(mode = prefs.path, order) {
   if (game) return;
   closeMenus();
   dialog.close();
   navigate('play');
   transition(true);
-  game = new Round({ ...config, path: mode });
+  game = new Round({ ...config, path: mode }, order || plan(config, routeDone(config.route)));
   paused = false;
   $('#roundInfo').innerHTML =
-    `<span>${nameOf(config)} <small> · ${config.language} · ${config.level} · ${game.config.path}</small></span><button id="pause" class="btn">${icon('pause')}Pause <kbd>Esc</kbd></button>`;
+    `<span>${nameOf(config)} <small> · ${config.language} · ${config.level} · ${game.config.path}</small></span><div class="sessionActions"><button id="reset" title="Reset session" class="btn">${icon('rotate-ccw')}Reset</button>${!config.slug ? '<button class="btn" id="skip" title="Next program">' + icon('skip-forward') + 'Next</button>' : ''}<button id="pause" class="btn">${icon('pause')}Pause <kbd>Esc</kbd></button></div>`;
   $('#pause').onclick = pause;
+  $('#reset').onclick = resetRound;
+  if ($('#skip')) $('#skip').onclick = skipProgram;
+  $('#review').onclick = () => {
+    pause();
+    if (game) reviewFiles(game.files, config.language, game.log, Number($('#editor').dataset.file));
+  };
   input.value = '';
   input.focus({ preventScroll: true });
   origin = performance.now();
 
   tick();
   guide();
-  ensureVisible();
+  sizeSession();
 }
 function ensureVisible() {
   if (!game || paused) return;
@@ -360,12 +586,17 @@ function ensureVisible() {
   if (rect.bottom > (window.visualViewport?.height || innerHeight) || rect.top < 0)
     $('.game').scrollIntoView({ block: 'end' });
 }
-window.visualViewport?.addEventListener('resize', () => {
-  const visibleHeight = window.visualViewport.height;
+function sizeSession() {
+  const visibleHeight = window.visualViewport?.height || innerHeight;
   document.body.style.setProperty('--vh', visibleHeight + 'px');
   document.body.classList.toggle('compact', !!game && visibleHeight < 580);
+  if (game) {
+    $('#editor').removeAttribute('data-key');
+    editor();
+  }
   ensureVisible();
-});
+}
+window.visualViewport?.addEventListener('resize', sizeSession);
 $('#start').onclick = () => start();
 // A privacy dialog must not leave the round running in the background.
 $('privacy-settings').addEventListener(
@@ -376,6 +607,9 @@ $('privacy-settings').addEventListener(
   true,
 );
 const cues = {
+  Orbit: '4 clean keys add 1.5s',
+  Shield: 'Perfect clears earn shields',
+  Surge: 'Double points in first half',
   Pulse: 'Correct keys refill the ring',
   Volley: 'Clear all three in any order',
   Relay: 'Type the center card first',
@@ -385,7 +619,7 @@ function drawStage() {
   const mode = game.mode;
   if (!waveModes.includes(mode)) return;
   const first = game.live[0];
-  const id = game.wave + '-' + game.waveLeft;
+  const id = game.wave + '-' + game.waveLeft + '-' + game.files.length;
   if (stage.dataset.id !== id) {
     stage.dataset.id = id;
     $('#arena').dataset.play = mode;
@@ -394,15 +628,29 @@ function drawStage() {
     const pips = game.log.slice(-3).filter((item) => item.wave === game.wave);
     stage.innerHTML = `<div class="cue">${icon(modes[mode][0])}<strong>${mode}</strong><span>${cues[mode]}</span></div>
     ${
-      mode === 'Pulse'
-        ? `<div class="charge"><div></div></div>`
+      ringModes.includes(mode)
+        ? `<div class="charge"><div><span id="ringStat"></span></div></div>`
         : `
-    <div class="pips">${[0, 1, 2].map((i) => `<i class="${pips[i]?.status || ''}"></i>`).join('')}</div>`
+    <div class="pips">${Array.from({ length: game.waveSize }, (_, i) => `<i class="${pips[i]?.status || ''}"></i>`).join('')}</div>`
     }
     ${mode === 'Relay' ? `<div class="upcoming"><small>${next ? 'Up next' : 'Last in relay'}</small>${next ? `<code>${syntax(next.text)}</code>` : ''}</div>` : ''}`;
   }
-  if (mode === 'Pulse')
-    stage.style.setProperty('--charge', (100 * (first.deadline - game.elapsed)) / first.life + '%');
+  if (ringModes.includes(mode)) {
+    const ratio = (first.deadline - game.elapsed) / first.life;
+    stage.style.setProperty('--charge', 100 * ratio + '%');
+    const label =
+      mode === 'Shield'
+        ? '◆ ' + game.shields + '/2'
+        : mode === 'Surge'
+          ? ratio >= 0.5
+            ? '×2'
+            : '×1'
+          : mode === 'Orbit'
+            ? ((first.chain || 0) % 4) + '/4'
+            : Math.ceil(first.deadline - game.elapsed) + 's';
+    if ($('#ringStat').textContent !== label) $('#ringStat').textContent = label;
+    stage.classList.toggle('doubled', mode === 'Surge' && ratio >= 0.5);
+  }
 }
 $('#drops').onclick = (e) => {
   const chip = e.target.closest('.falling');
@@ -419,6 +667,7 @@ function updateDrops() {
   const root = $('#drops');
   const viewport = String(root.clientWidth);
   drawStage();
+  editor();
   for (const chip of [...root.children]) {
     if (!game.live.some((item) => item.id === +chip.dataset.id)) chip.remove();
   }
@@ -468,7 +717,7 @@ function updateDrops() {
     const y =
       path === 'Volley'
         ? [30, 53, 76][entry.slot]
-        : path === 'Pulse'
+        : ringModes.includes(path)
           ? 51
           : path === 'Relay'
             ? 44
@@ -504,12 +753,14 @@ function feedback(message, good = false) {
 }
 function advance() {
   if (!game || paused) return false;
-  const missed = game.missed;
+  const missed = game.missed,
+    saves = game.saves;
   game.advance((performance.now() - origin) / 1000);
   if (game.finished) {
     finish();
     return false;
   }
+  if (game.saves > saves) feedback('Shield saved you!', true);
   if (game.missed > missed) {
     feedback('Missed!');
     fx.missed();
@@ -526,7 +777,8 @@ function tick() {
 function type(key) {
   if (!advance()) return;
   const before = game.score;
-  const activeChip = game.target && $('#drop' + game.target.id);
+  const candidate = game.target || game.live.find((e) => e.text[e.progress] === key);
+  const activeChip = candidate && $('#drop' + candidate.id);
   const result = game.type(key);
   if (result === 'hit' || result === 'cleared') fx.hit();
   if (result === 'error') {
@@ -540,6 +792,10 @@ function type(key) {
   } else if (result === 'cleared') {
     feedback((game.waveClears === 3 ? 'Trio! ' : '') + '+' + (game.score - before), true);
     fx.clear(activeChip, game.streak);
+    if (game.current.complete) {
+      feedback('Program complete!', true);
+      fx.finish();
+    }
     if (prefs.motion) {
       $('#score').animate([{ scale: '1.18', color: '#ffcb59' }, { scale: '1' }], 250);
       $('#streak').animate([{ scale: '1.22', color: '#ff7944' }, { scale: '1' }], 300);
@@ -549,6 +805,7 @@ function type(key) {
     $('#cat').classList.add('jump');
     game.advance(game.elapsed);
   } else {
+    if (game.mode === 'Orbit' && game.target.chain % 4 === 0) feedback('Orbit recharge!', true);
     if (prefs.motion) {
       const el = $('#drop' + game.target.id);
       el?.animate([{ filter: 'brightness(1.28)' }, { filter: 'brightness(1)' }], 135);
@@ -623,6 +880,7 @@ window.addEventListener('blur', () => {
   if (game && !paused) pause();
 });
 function modal(title, html) {
+  dialog.classList.remove('review');
   dialog.innerHTML = `<div class="row"><h2 id="modalTitle">${title}</h2><button aria-label="Close" id="close">${icon('x')}</button></div>${html}`;
   $('#close').onclick = dismiss;
   if (!dialog.open) dialog.showModal();
@@ -655,11 +913,7 @@ function pause() {
     <small>Restarting or quitting discards this round.</small>`,
   );
   $('#resume').onclick = resume;
-  $('#restart').onclick = () => {
-    const mode = game.config.path;
-    stop();
-    start(mode);
-  };
+  $('#restart').onclick = resetRound;
   $('#quit').onclick = () => {
     stop();
     navigate('play');
@@ -695,6 +949,7 @@ function finish() {
   result.stars = summaryOf(profile).stars - oldStars;
   result.newLevel = level(before) !== level(profile.xp) ? level(profile.xp) : null;
   history = [result, ...history].slice(0, 30);
+  while (history.length > 1 && JSON.stringify(history).length > 1500000) history.pop();
   save('progress', profile);
   save('record', record);
   save('rounds', history);
@@ -710,13 +965,14 @@ $('#help').onclick = () => {
   modal(
     'How to play',
     `
-    <h3>1. Pick a round</h3><p>Choose a topic, language and duration, or drill one problem from Challenges. The base timer is 16 seconds on Easy, 11 on Normal or 7 on Hard.</p>
-    <h3>Choose a game mode</h3><p>Remix cycles through these three games. You can also play one mode at a time or try Rain, Drift, Rise and Portals with the base timer.</p>
-    <p><b>Pulse</b> starts at 65% of the base time. Each correct key restores 0.25 seconds up to the starting limit.</p><p><b>Volley</b> gives three snippets one shared timer at 160% of the base time. <b>Relay</b> queues three in order, each with 80% of the base time. Clear all three in either mode to earn 50 bonus points.</p>
-    <h3>2. Catch the code</h3><p>Watch the bar under each snippet. Type any snippet’s first character to lock on. Match case, spaces and punctuation. Correct keys turn green. A wrong key counts immediately and leaves your place unchanged. Just type the right character next.</p>
+    <h3>1. Pick a round</h3><p>Choose Random for shuffled programs, Roadmap for a guided sequence, or a single drill from Challenges. Use the clock menu for presets or a custom countdown. One timer covers the entire session. The base timer is 16 seconds on Easy, 11 on Normal or 7 on Hard.</p>
+    <h3>Choose a game mode</h3><p>Remix cycles through the four ring modes, Volley and Relay. You can also play one mode at a time or try Rain, Drift, Rise and Portals with the base timer.</p>
+    <p><b>Pulse</b> starts at 65% of the base time. Each correct key restores 0.25 seconds up to the starting limit. <b>Orbit</b> rewards every four clean keys with 1.5 seconds. <b>Shield</b> consumes a charge at timeout to give you another full ring. Perfect clears replenish up to two charges. <b>Surge</b> doubles character points for clearing in the first half of a ring.</p><p><b>Volley</b> gives three snippets one shared timer at 160% of the base time. <b>Relay</b> queues three in order, each with 80% of the base time. Clear all three in either mode to earn 50 bonus points.</p>
+    <h3>2. Catch the code</h3><p>Watch the ring or the bar under each snippet. Type any snippet’s first character to lock on. Match case, spaces and punctuation. Correct keys turn green. A wrong key counts immediately and leaves your place unchanged. Just type the right character next.</p>
     <p>When several snippets are live, tap one or use <kbd>Tab</kbd> or Switch to change targets without losing progress. Press <kbd>Esc</kbd> or Pause to take a break. With reduced motion, the bar under each snippet shows its remaining time.</p>
+    <p>Cleared targets fill the editor. Long lines arrive in parts, and missed targets return. Complete the file to advance or use Next to skip. Expand the editor to review files and pause both timers. Reset discards the current session and restarts the same sequence.</p>
     <h3>3. Build a streak</h3><p>Clear a snippet for 10 points per character and 5 bonus points for each previous clear in your streak, up to 50 extra. Wrong keys and dropped snippets reset the streak. Code still in the air at the buzzer doesn’t count as missed.</p>
-    <h3>4. Earn stars</h3><p>Open Challenges for the topic map. Clear one, three or all distinct snippets of a problem in one language to earn one, two or three stars. Each clear gives XP toward the next level.</p>
+    <h3>4. Earn stars</h3><p>Open Challenges for the topic map. Clear one, three or all target positions of a problem in one language to earn one, two or three stars. Each clear gives XP toward the next level.</p>
     <h3>5. Review your run</h3><p>WPM counts five correct characters as one word. Accuracy measures correct keys divided by all attempts. You’re practicing typing, so code is never executed.</p>
     <button class="primary full" id="gotIt">Got it</button>`,
   );
@@ -749,7 +1005,7 @@ $('#settings').onclick = () => {
           `<label class="row option">${title}<select id="pref-${key}">${opts.map((o) => `<option ${prefs[key] === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`,
       )
       .join('')}
-    <p>Remix rotates through Pulse, Volley and Relay. Mode changes apply next round. Turn motion off to keep targets still.</p>
+    <p>Remix rotates through six modes. Mode changes apply next round. Turn motion off to keep targets still.</p>
     <button class="primary full" id="done">Done</button>`,
   );
   all('#dialog input,#dialog select').forEach(
@@ -798,7 +1054,7 @@ function roadHeader() {
  <div><small>LEVEL ${level(profile.xp)} · ${count(profile.xp)} XP</small>
  <h2>${info.touched} <span>of ${info.size} problems started</span></h2>
  ${meter(profile.xp % 250, 250)}<small>${250 - (profile.xp % 250)} XP to level ${level(profile.xp) + 1}</small></div>
- <div class="medals"><span>${icon('star')}${info.stars} / 300 stars</span><span>${icon('crown')}${info.mastered} mastered</span></div>
+ <div class="medals"><span>${icon('star')}${info.stars} / 3,000 stars</span><span>${icon('crown')}${info.mastered} mastered</span></div>
  </div>`;
 }
 function road() {
@@ -837,14 +1093,16 @@ function library() {
   $('#other').innerHTML = `<div class="row heading"><h1>Challenges</h1>
     <select aria-label="Language" id="language">${languages.map((l) => `<option ${l === config.language ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     ${roadHeader()}
+    <button class="btn" id="mapSessions">${icon('route')} Play a timed roadmap ${icon('chevron-right')}</button>
     <details class="scoring"><summary>How do stars and XP work?</summary><p>Clear one snippet to get a star. Clear three different snippets for two stars, then every snippet in one language for three. Your best language sets each problem’s stars. Earn 5 XP per clear, 5 more if it was error-free and 15 extra for each new snippet in that language. Each level takes 250 XP.</p></details>
     <div class="filters">
-    <div class="toggle"><button id="mapView">${icon('map')} Map</button><button id="listView">${icon('grid-2x2')} All 100</button></div>
+    <div class="toggle"><button id="mapView">${icon('map')} Map</button><button id="listView">${icon('grid-2x2')} All 1,000</button></div>
     <input type="search" id="search" aria-label="Search challenges" placeholder="Search problems…" value="${esc(query)}">
     <select aria-label="Topic" id="filter"><option value="">All topics</option>${topicsOnMap.map((t) => `<option ${t === libraryFilter ? 'selected' : ''}>${t}</option>`).join('')}</select>
     <select aria-label="Problem difficulty" id="tier"><option value="">All difficulties</option>${tiers.map((t) => `<option ${tierFilter === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
     <select aria-label="Progress" id="statusFilter"><option value="">All progress</option>${['New', 'In progress', 'Mastered'].map((t) => `<option ${progressFilter === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div id="libraryContent"></div>`;
+  $('#mapSessions').onclick = pickRoute;
   $('#mapView').onclick = () => {
     view = 'map';
     query = libraryFilter = tierFilter = progressFilter = '';
@@ -907,7 +1165,7 @@ function cards() {
         (!libraryFilter || c.topic === libraryFilter) &&
         (!tierFilter || tierFilter === c.tier) &&
         (!progressFilter || progressFilter === status) &&
-        (c.topic + ' ' + c.title).toLowerCase().includes(query.trim().toLowerCase())
+        (c.id + ' ' + c.topic + ' ' + c.title).toLowerCase().includes(query.trim().toLowerCase())
       );
     })
     .sort((a, b) => tiers.indexOf(a.tier) - tiers.indexOf(b.tier));
@@ -928,19 +1186,27 @@ function cards() {
   all('[data-challenge]').forEach((b) => (b.onclick = () => details(find(b.dataset.challenge))));
 }
 function drill(slug, language = config.language) {
-  Object.assign(config, { slug, topic: '', language });
+  Object.assign(config, { slug, topic: '', route: '', language });
   dialog.close();
   navigate('play');
   $('#start').focus({ preventScroll: true });
 }
 function details(c) {
-  const lines = profile.problems[c.slug]?.lines[config.language] || [];
+  const lines = profile.problems[c.slug]?.parts?.[config.language] || [];
   modal(
     c.title,
     `<div class="row"><small>${c.topic} · ${config.language} · ${c.tier}</small>${starsHTML(stars(profile, c))}</div><p>${esc(c.task)}</p>
-    <code class="example">${esc(c.example)}</code><h3>Approach</h3><p>${esc(c.insight)}</p>
-    <div class="line"><span>Time ${c.time}</span><span>Space ${c.space}</span></div>
-    <h3>Typing snippets · ${lines.length}/${c.snippets[config.language].length} cleared</h3><div class="lines">${c.snippets[config.language].map((s, i) => `<code>${lines.includes(i) ? '✓ ' : '· '}${syntax(s)}</code>`).join('')}</div>
+    ${
+      c.example
+        ? `<code class="example">${esc(c.example)}</code><h3>One approach</h3><p>${esc(c.insight)}</p>
+    <div class="line"><span>Time ${c.time}</span><span>Space ${c.space}</span></div>`
+        : `<small>LeetCode #${c.id} · ${c.program(config.language).lines.length} lines</small>`
+    }
+    <details><summary>Reference solution</summary><pre class="example" data-clarity-mask="true">${c
+      .program(config.language)
+      .lines.map((l) => syntax(l.raw))
+      .join('\n')}</pre></details>
+    <details><summary>Typing targets · ${lines.length}/${c.snippets[config.language].length} cleared</summary><div class="lines">${c.snippets[config.language].map((s, i) => `<code>${lines.includes(i) ? '✓ ' : '· '}${syntax(s)}</code>`).join('')}</div></details>
     <button class="primary full" id="drill">${icon('gamepad-2')} Practice this challenge</button>
     <a class="link" target="_blank" rel="noopener noreferrer" href="https://leetcode.com/problems/${c.slug}/">Open on LeetCode ${icon('arrow-right')}</a>`,
   );
@@ -1052,7 +1318,7 @@ function overview() {
  ${weakest ? `<button data-practice="${weakest[0]}" class="btn">Practice again ${icon('arrow-right')}</button>` : '<button data-page="challenges" class="btn">Explore map</button>'}</article></div>
  <h2>All-time performance</h2>
  <article class="panel">${quality(p)}
- <p>${quantity(p.cleared, 'clear')} · ${quantity(p.missed, 'miss', 'misses')} · ${quantity(p.errors, 'wrong key')} · ${quantity(p.flawless, 'perfect round')} · ${quantity(Object.keys(p.days).length, 'day')} played</p></article>
+ <p>${quantity(p.completed || 0, 'program')} completed · ${quantity(p.cleared, 'clear')} · ${quantity(p.missed, 'miss', 'misses')} · ${quantity(p.errors, 'wrong key')} · ${quantity(p.flawless, 'perfect round')} · ${quantity(Object.keys(p.days).length, 'day')} played</p></article>
  ${metrics([
    ['Best score', count(record)],
    ['Avg. score', count(scorePerGame)],
@@ -1070,7 +1336,7 @@ function stats() {
   const n = history.length;
   $('#other').innerHTML =
     `<div class="row heading"><h1>My stats</h1>${n ? '<button class="btn" id="clear">' + icon('trash-2') + ' Clear history</button>' : ''}</div>
- <p>${storageOK ? 'Progress stays in this browser. Totals include all saved play, with detailed reports for the latest 30 rounds.' : 'Storage unavailable. Results may disappear on reload.'}</p>
+ <p>${storageOK ? 'Progress stays in this browser. Totals include all saved play, including up to 30 detailed reports. Long sessions use more storage.' : 'Storage unavailable. Results may disappear on reload.'}</p>
  ${
    n
      ? `<div class="statsNav"><a href="#overview">Overview</a><a href="#topics">Topics</a><a href="#history">Rounds</a></div>
@@ -1113,7 +1379,10 @@ function stats() {
 function report(r) {
   navigate('result');
   const { duration, language } = r.config;
-  const series = r.intervals.map((i) => speed(i.correct, 5));
+  const step = r.step || 5;
+  const series = r.intervals.map((item, i) =>
+    speed(item.correct, Math.min(step, duration - i * step)),
+  );
   const peak = Math.max(1, ...series);
   const attempts = r.correct + r.errors;
   const keys = Object.entries(r.keys).sort((a, b) => b[1] - a[1]);
@@ -1168,8 +1437,8 @@ function report(r) {
       ['Wrong keys', r.errors],
     ])}
     <div class="breakdown">
-      <article class="panel"><h2>Speed over time</h2><p>WPM in 5-second intervals · Peak ${Math.max(...series)} WPM</p>
-      <div class="chart">${series.map((v, i) => `<button data-interval="${i}" style="height:${Math.max(3, (v / peak) * 90)}%" aria-label="${i * 5} to ${i * 5 + 5} seconds, ${v} WPM"></button>`).join('')}</div>
+      <article class="panel"><h2>Speed over time</h2><p>WPM in up to ${step}-second intervals · Peak ${Math.max(...series)} WPM</p>
+      <div class="chart">${series.map((v, i) => `<button data-interval="${i}" style="height:${Math.max(3, (v / peak) * 90)}%" aria-label="${i * step} to ${Math.min(duration, (i + 1) * step)} seconds, ${v} WPM"></button>`).join('')}</div>
       <div class="row"><small>0s</small><small>${duration}s</small></div><p id="interval">Select a bar for its key and error counts.</p></article>
       <article class="panel"><h2>Keys to practice</h2><p>${note}</p>
       <div class="keys">${keys.map(([key, n]) => `<span><kbd>${key === ' ' ? 'Space' : esc(key)}</kbd> × ${n}</span>`).join('')}</div>
@@ -1181,14 +1450,26 @@ function report(r) {
     ${cleared.length ? 'You cleared snippets in ' + (sum / cleared.length).toFixed(2) + 's on average.' : 'No snippets cleared yet.'}</p>
     ${cleared.length ? `<div class="timingRow"><strong>Fastest</strong> <code>${esc(cleared[0].text)}</code><b>${(cleared[0].end - cleared[0].start).toFixed(2)}s</b></div>` : ''}
     ${cleared.length > 1 ? `<div class="timingRow"><strong>Slowest</strong> <code>${esc(cleared.at(-1).text)}</code><b>${(cleared.at(-1).end - cleared.at(-1).start).toFixed(2)}s</b></div>` : ''}</article>
+    ${r.files ? `<div class="row programResults panel"><div><h3>${quantity(r.files.filter((f) => f.complete).length, 'program')} completed</h3><small>${r.files.filter((f) => f.skipped).length} skipped · ${r.files.filter((f) => !f.complete && !f.skipped).length} in progress</small></div><button class="btn" id="reopen">${icon('code-xml')}View files</button></div>` : ''}
     ${topicRows(groups, true)}
-    <h2>Snippet breakdown</h2><p>Times run from appearance to clear or drop. Snippets still falling at the end are marked “remaining” and carry no penalty.</p>
+    <h2>Snippet breakdown</h2><p>Times run from appearance to clear or drop. Unfinished snippets at the end are marked “remaining” and carry no penalty.</p>
     <div class="panel scroll"><table><thead><tr><th>Code</th><th>Mode</th><th>Challenge</th><th>Result</th><th>Keys</th><th>Errors</th><th>Time</th><th>Points</th></tr></thead><tbody>
-    ${r.log.map((item) => `<tr><td><code>${syntax(item.text)}</code></td><td>${item.mode || r.config.path || 'Rain'}</td><td><button class="link" data-drill="${item.slug}">${find(item.slug).title}</button></td><td class="${item.status}">${item.status}</td><td>${item.progress}/${item.text.length}</td><td>${item.errors}</td><td>${((item.end ?? duration) - item.start).toFixed(1)}s</td><td>${item.points}${item.bonus ? ' (incl. 50 bonus)' : ''}</td></tr>`).join('')}</tbody></table></div>`;
+    ${r.log.map((item) => `<tr><td><code>${syntax(item.text)}</code></td><td>${item.mode || r.config.path || 'Rain'}</td><td><button class="link" data-drill="${item.slug}">${find(item.slug).title}</button></td><td class="${item.status}">${item.status}</td><td>${item.progress}/${item.text.length}</td><td>${item.errors}</td><td>${((item.end ?? duration) - item.start).toFixed(1)}s</td><td>${item.points}${item.bonus ? ' (bonus)' : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  if (r.files)
+    $('#reopen').onclick = () =>
+      reviewFiles(
+        r.files,
+        language,
+        r.log,
+        Math.max(
+          0,
+          r.files.findLastIndex((f) => f.complete),
+        ),
+      );
   attachPractice(language);
   $('#again').onclick = () => {
     const { path, ...rest } = r.config;
-    Object.assign(config, rest);
+    Object.assign(config, defaults, rest);
     start(Object.hasOwn(modes, path) ? path : prefs.path);
   };
   if (trouble) $('#retry').onclick = () => drill(trouble.slug, language);
@@ -1201,7 +1482,7 @@ function report(r) {
           const i = Number(b.dataset.interval),
             item = r.intervals[i];
           $('#interval').textContent =
-            `${i * 5}–${i * 5 + 5}s · ${series[i]} WPM · ${item.correct} correct · ${item.errors} errors · ${item.cleared} cleared · ${item.missed} missed`;
+            `${i * step}–${Math.min(duration, (i + 1) * step)}s · ${series[i]} WPM · ${item.correct} correct · ${item.errors} errors · ${item.cleared} cleared · ${item.missed} missed`;
         };
   });
 }

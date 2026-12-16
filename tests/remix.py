@@ -8,6 +8,8 @@ with sync_playwright() as p:
     page.set_default_timeout(6000)
     page.add_init_script("""
       localStorage.setItem('pages.analytics.disabled','1');
+      localStorage.setItem('rush.v1.config', JSON.stringify({slug:'two-sum',language:'Python',duration:60,level:'Normal'}));
+      localStorage.setItem('rush.v1.prefs', JSON.stringify({path:'Remix'}));
       window.samples=[];
       const start=AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start=function(at,offset,length) {
@@ -42,6 +44,7 @@ with sync_playwright() as p:
     click('.falling:last-child')
     assert page.locator('.falling:last-child').evaluate("el=>el.classList.contains('active')")
     for i in range(3):
+        if i: page.locator('.falling').last.click()
         page.keyboard.type(page.locator('.falling').last.text_content())
     assert page.locator('#arena').get_attribute('data-play')=='Relay'
     text=page.locator('.upcoming code').text_content()

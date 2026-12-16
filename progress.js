@@ -42,6 +42,7 @@ export const routes = [
 export const topicsOnMap = mapRows.flat();
 export function fresh() {
   return {
+    completed: 0,
     games: 0,
     seconds: 0,
     score: 0,
@@ -56,6 +57,7 @@ export function fresh() {
     keys: {},
     topics: {},
     problems: {},
+    routes: {},
     languages: {},
     days: {},
     xp: 0,
@@ -75,6 +77,13 @@ function summary() {
 }
 export function addRound(total, round) {
   const { language, duration } = round.config;
+  total.completed = (total.completed || 0) + (round.files?.filter((f) => f.complete).length || 0);
+  if (round.config.route && round.files) {
+    const routes = ((total.routes ||= {})[language] ||= {});
+    const completed = (routes[round.config.route] ||= []);
+    for (const file of round.files)
+      if (file.complete && !completed.includes(file.slug)) completed.push(file.slug);
+  }
   const day = new Date(round.date);
   const key = [day.getFullYear(), day.getMonth() + 1, day.getDate()].join('-');
   total.days[key] = (total.days[key] || 0) + duration;
@@ -111,8 +120,10 @@ export function addRound(total, round) {
     }
     if (item.status === 'cleared') {
       if (!item.errors) total.clean++;
-      const ids = (problem.lines[language] ||= []);
-      const index = challenge.snippets[language].indexOf(item.text);
+      const ids = Number.isInteger(item.index)
+        ? ((problem.parts ||= {})[language] ||= [])
+        : (problem.lines[language] ||= []);
+      const index = item.index ?? challenge.legacy?.[language]?.indexOf(item.text) ?? -1;
       if (index >= 0 && !ids.includes(index)) {
         ids.push(index);
         total.xp += 15;
@@ -123,11 +134,14 @@ export function addRound(total, round) {
   return total;
 }
 export function stars(total, c) {
-  const lines = total.problems[c.slug]?.lines || {};
+  const problem = total.problems[c.slug];
+  if (!problem) return 0;
+  const rating = (n, size) => (n >= size ? 3 : n >= 3 ? 2 : n ? 1 : 0);
   return Math.max(
     ...languages.map((l) => {
-      const n = lines[l]?.length || 0;
-      return n >= c.snippets[l].length ? 3 : n >= 3 ? 2 : n > 0 ? 1 : 0;
+      const legacy = rating(problem.lines?.[l]?.length || 0, c.legacy?.[l]?.length || Infinity);
+      const n = problem.parts?.[l]?.length || 0;
+      return n ? Math.max(legacy, rating(n, c.program(l).tasks.length)) : legacy;
     }),
   );
 }

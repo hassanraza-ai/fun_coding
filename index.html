@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#0c0d12" />
     <meta
       name="description"
-      content="Race the clock and type falling code from classic algorithms. Practice in Python, JavaScript and C++ and see your speed, accuracy and missed keys."
+      content="Type solutions to 1,000 algorithm problems in timed roadmap or random sessions. Practice in Python, JavaScript and C++ and see your speed, accuracy and missed keys."
     />
     <title>CodeRush — Algorithm Typing Game</title>
     <link rel="icon" href="./assets/mark.svg" />
@@ -14,6 +14,7 @@
     <link rel="preload" href="./assets/portrait.png" as="image" media="(max-width:550px)" />
     <link rel="stylesheet" href="./style.css" />
     <link rel="stylesheet" href="./upgrade.css" />
+    <link rel="stylesheet" href="./session.css" />
     <script type="module" src="./app.js"></script>
     <script defer src="./analytics-consent.js"></script>
   </head>
@@ -46,6 +47,7 @@
     <main class="wrap">
       <section id="play" aria-label="Typing arena">
         <h1 class="sr">CodeRush typing arena</h1>
+        <div id="sessionBar"></div>
         <div class="controls">
           <div id="selectors"></div>
           <button id="mode" class="btn" aria-haspopup="dialog"></button>
@@ -88,6 +90,26 @@
             </div>
             <div id="feedback" role="status"></div>
           </div>
+          <aside id="editor" data-clarity-mask="true" hidden>
+            <div class="editorHeader">
+              <span id="editorTitle"></span
+              ><button
+                id="review"
+                title="View all program files"
+                aria-label="View all program files"
+              >
+                <i data-icon="maximize"></i>Files
+              </button>
+            </div>
+            <div class="fileTab">
+              <i data-icon="code-xml"></i><span id="filename"></span><span id="editorCount"></span>
+            </div>
+            <div class="fileProgress"><i id="editorBar"></i></div>
+            <div class="source" id="liveCode"></div>
+            <div class="editorFooter">
+              <span id="completedCount"></span><span id="lineNumber"></span>
+            </div>
+          </aside>
           <div id="rest">
             <span
               ><i data-icon="keyboard"></i

@@ -2,23 +2,37 @@
 
 [Play on GitHub Pages](https://hassanraza-ai.github.io/fun_coding/)
 
-A typing game built around 100 classic algorithm problems. Practice Python, JavaScript or C++ in a pixel-art arena. No account, build step or code execution is required.
+A typing game built around 1,000 algorithm problems. Practice Python, JavaScript or C++ in a pixel-art arena. No account, build step or code execution is required.
 
-## Play a round
+## Play a timed session
 
-1. Choose **Random mix**, a topic, or a specific problem from **Challenges**. Each problem has an example, a solution idea, complexity notes, typing fragments and a link to the full exercise on LeetCode.
-2. Pick a game mode, language, speed and round length (30, 60 or 120 seconds). Press **Enter** or **Start game**.
-3. Type a snippet’s first character to lock on. Match case, punctuation and spaces. A mistake counts immediately. Type the right character to continue.
-4. Click a live snippet, press **Tab** or tap **Switch** to change targets. Your progress on each stays in place. **Esc** pauses play. Switching tabs also pauses the game.
-5. Review your results and select a problem in the breakdown to practice it again.
+1. Choose **Random** to shuffle all problems or limit the selection to a topic. **Roadmap** offers six guided sequences. To repeat just one program, choose **Challenges** and open its practice drill.
+2. Pick a language, speed and game mode. Open the clock menu for eight presets or enter minutes and seconds from 00:10 to 60:00. **Apply** saves the duration. **Start now** begins immediately. You can also use the quick times on the home screen, then press **Enter** or **Start game**.
+3. Type the code exactly, including case, punctuation and spaces. Mistakes count immediately and leave your place unchanged. When several targets are live, click one, press **Tab** or tap **Switch** to change targets without losing progress.
+4. Watch the editor fill in the program. Long lines arrive in shorter parts. The editor supplies indentation and structural braces, and missed targets return. **Files** pauses the session and lets you review the code. **Esc** pauses play, as does switching tabs.
+5. Completing a program brings up the next one automatically. **Next** skips a program. The session countdown runs across all programs and ends with a report and file viewer. **Reset** discards this session and starts over with the same problem order and a full clock. Past results stay saved.
+
+Random sessions shuffle without replacement. A guided session follows the selected route, then loops when the list runs out. Each completed session saves finished roadmap problems for that language in this browser. The next session starts with unfinished problems, followed by ones you already finished. Partial files remain available in recent reports.
+
+| Roadmap | Focus |
+| --- | --- |
+| First steps | Short loops, strings and arrays |
+| Interview essentials | Hashing through dynamic programming |
+| Search & windows | Search ranges and sliding windows |
+| Trees & graphs | Traversals, shortest paths and bridges |
+| Dynamic programming | Recurrences through two-dimensional tables |
+| Expert circuit | Advanced data structures, optimization and graphs |
 
 Easy, Normal and Hard set base timers of 16, 11 and 7 seconds respectively. Up to three snippets can be on screen. Use the fullscreen button in the header for a larger arena. A larger in-page view is used if the browser cannot enter fullscreen.
 
 ## Customize the arena
 
-Choose **Remix** on the play screen to cycle through these three mechanics during a single round. Each one is also available separately.
+Choose **Remix** on the play screen to cycle through these six mechanics during a single round. Each one is also available separately.
 
 - **Pulse** presents one target in a countdown ring. Each correct key restores a quarter second, capped at 65% of the base timer.
+- **Orbit** starts with 70% of the base time. Every four consecutive correct keys on a target restore up to 1.5 seconds, capped at the full ring.
+- **Shield** starts with one charge. A timeout spends a charge for a fresh ring while keeping typed characters. Each error-free clear earns one charge, up to two. Each ring lasts 65% of the base time.
+- **Surge** gives the full base time. Clearing a target within the first half of the countdown doubles the character points.
 - **Volley** fans out three targets with one shared clock set to 160% of the base timer. Clear them in any order.
 - **Relay** previews the next snippet while you type the center card. Three cards appear in sequence, each with 80% of the base timer. Preview time does not count against the next card.
 - Clearing all three snippets in a Volley or Relay earns a 50-point bonus on the third clear.
@@ -29,9 +43,9 @@ Button presses and correct keystrokes share the same shuffled set of 26 short me
 
 ## Progression
 
-**Challenges** opens a map of 16 topics. Follow suggested connections or choose any node. **All 100** includes 41 beginner, 45 intermediate and 14 advanced problems. Difficulty and typing speed are independent. Search by title or filter by topic, difficulty and progress. **Pick one** chooses among matching problems.
+**Challenges** opens a map of 16 topics. Follow suggested connections or choose any node. **All 1,000** includes 209 beginner, 616 intermediate and 175 advanced problems. Difficulty and typing speed are independent. Search by title or filter by topic, difficulty and progress. **Pick one** chooses among matching problems.
 
-- Clear 1, 3 or every distinct snippet of one problem in a single language to earn 1, 2 or 3 stars. The highest rating across languages counts toward the 300-star map.
+- Clear 1, 3 or every target position of one problem in a single language to earn 1, 2 or 3 stars. The highest rating across languages counts toward the 3,000-star map.
 - Each clear grants 5 XP, plus 5 for an error-free clear and 15 the first time that snippet is cleared for that problem and language. Each level costs 250 XP.
 - Progress is awarded at round end. Restarting or quitting discards the round.
 
@@ -39,12 +53,16 @@ Button presses and correct keystrokes share the same shuffled set of 26 short me
 
 - Clearing a snippet earns 10 points per character plus 5 points per preceding clear in the current streak, capped at 50 bonus points. A wrong key or an expired snippet resets the streak. Unfinished snippets at the buzzer carry no penalty.
 - Accuracy is correct keys divided by attempted keys. Before locking on, a wrong key is attributed to the oldest snippet. The game stores the expected character and a count, never a log of the wrong characters typed.
-- WPM is correct characters divided by five and by the number of minutes played. Five-second slices show pace, errors, clears and misses. Partial progress contributes to WPM.
+- WPM is correct characters divided by five and by the number of minutes played. Pace charts use five-second intervals through two minutes and up to 24 longer intervals for longer sessions. Partial progress contributes to WPM.
 - Reports show each topic, snippet, elapsed time, key count, errors, points, best streak and a recommended retry. The timing section measures from appearance, including any time spent on other targets. Previous-round comparisons match the topic or problem, language, speed, game mode and duration.
 - **My stats** shows totals, language breakdowns, most frequently missed keys and problems to practice. Expand a topic to see each problem. Clear rate counts clears divided by clears plus timeouts. Error-free rate measures clean clears among all clears.
-- Totals persist beyond the 30 detailed recent reports in this browser. Existing players start with the available saved rounds and retain their all-time record. Earlier discarded rounds cannot be reconstructed. Clearing history removes reports, XP, stars and totals.
+- Totals persist beyond the latest detailed reports in this browser. The game saves up to 30 reports, trimming older ones when long sessions need more space. Existing players start with the available saved rounds and retain their all-time record. Earlier discarded rounds cannot be reconstructed. Clearing history removes reports, XP, stars and totals.
 
 ## Challenge bank
+
+All 1,000 challenges have Python, JavaScript and C++ reference solutions, plus a link to the corresponding problem. See [program sources, generation steps and MIT licenses](programs/README.md). The code is designed for a judge environment and may reference provided types, libraries and helper APIs. CodeRush checks typing only.
+
+The original 100 drills below also include hand-written examples and complexity notes. Their previous stars still count.
 
 | Topic | Exercises |
 | --- | --- |
@@ -65,7 +83,7 @@ Button presses and correct keystrokes share the same shuffled set of 26 short me
 | Dynamic programming | Climbing Stairs, Fibonacci Number, House Robber, Coin Change, Longest Increasing Subsequence, Edit Distance |
 | Advanced graphs | Redundant Connection, Network Delay, Cheapest Flights, Connect All Points, Word Ladder, Swim in Rising Water, Critical Connections |
 
-Prompts, examples and typing drills are independently written. Code fragments practice patterns from these problems and may use different variable names. They do not form complete programs. This project is independent of LeetCode.
+CodeRush is independent of LeetCode.
 
 ## Privacy
 
@@ -88,11 +106,13 @@ node --test tests/game.test.mjs
 python tests/browser.py
 python tests/upgrade.py
 python tests/remix.py
+python tests/session.py
 ```
 
-- **challenges.js** and **more.js** hold the bank. The final entry field in more.js is the 1-based problem tier. Keep snippet indices stable for saved stars. Add an entry with a unique slug, problem notes and three pipe-separated sets of short ASCII fragments. Include at least five snippets with three distinct initial characters per language.
+- **challenges.js** combines **programs/bank.js** with the original examples and legacy snippets in **challenges.js** and **more.js**. Keep identifiers and source positions stable for saved stars and file review.
+- **program.js** splits the source into typing targets, records their line and column, and defines the roadmap and timer presets.
 - **game.js** contains the timer, selection rules and scoring. It receives elapsed active seconds and has no browser dependencies.
-- **app.js** renders play, library, settings and reports. **style.css** and **upgrade.css** contain responsive layouts. **progress.js** calculates analytics and mastery locally. **effects.js** handles audio and particles.
+- **app.js** renders play, library, settings and reports. **style.css**, **upgrade.css** and **session.css** contain responsive layouts. **progress.js** calculates analytics and mastery locally. **effects.js** handles audio and particles.
 - **scripts/landscape.py** draws the original scenery with Python and Pillow. Run once normally and once with `--portrait` to regenerate both PNGs. The site uses pre-rendered assets.
 - **analytics-consent.js** and **analytics.html** contain the production-only privacy controls and measurement setup.
 - GitHub Pages serves the root of **gh-pages**. After testing a change on **main**, publish the same commit with `git push origin main:gh-pages`. Verify the Pages build, game start, final report and privacy controls after deploying.
