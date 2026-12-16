@@ -1,4 +1,19 @@
-import { challenges, topics, languages } from './challenges.js';
+import { effects, paths, choosePath, entrance } from './effects.js';
+import {
+  fresh,
+  addRound,
+  stars,
+  summaryOf,
+  mapRows,
+  routes,
+  topicsOnMap,
+  keyAccuracy,
+  completion,
+  meanTime,
+  percentOf,
+  level,
+} from './progress.js';
+import { challenges, topics, languages, tiers } from './challenges.js';
 import { Round, levels, clock, accuracy, speed, pool } from './game.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -13,6 +28,7 @@ const esc = (value) =>
     .replaceAll('"', '&quot;');
 const find = (slug) => challenges.find((c) => c.slug === slug);
 const count = (n) => n.toLocaleString('en-US');
+const quantity = (n, word, plural = word + 's') => count(n) + ' ' + (n === 1 ? word : plural);
 const nameOf = (c) => find(c.slug)?.title || c.topic || 'Random mix';
 const describe = (c) => [nameOf(c), c.language, c.level, c.duration + 's'].join(' · ');
 const dialog = $('#dialog');
@@ -50,33 +66,48 @@ if (
   (config.topic && !topics.includes(config.topic))
 )
   Object.assign(config, defaults);
-const prefs = read('prefs', {
+const prefs = {
   sound: true,
   motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   syntax: true,
-});
+  keys: true,
+  volume: 55,
+  path: 'Shuffle',
+  particles: true,
+  world: 'Sunset',
+  size: 'Regular',
+  ...read('prefs', {}),
+};
+const fx = effects(prefs);
 let history = read('rounds', []);
 let record = read('record', 0);
-let audio;
-function tone(freq, duration = 0.06, volume = 0.025) {
-  if (!prefs.sound || !window.AudioContext) return;
-  try {
-    audio ||= new AudioContext();
-    if (audio.state === 'suspended') audio.resume();
-    const osc = audio.createOscillator(),
-      gain = audio.createGain();
-    osc.type = 'triangle';
-    osc.frequency.value = freq;
-    gain.gain.value = volume;
-    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + duration);
-    osc.connect(gain).connect(audio.destination);
-    osc.start();
-    osc.stop(audio.currentTime + duration);
-  } catch {
-    /* Audio support is optional. */
-  }
+let profile = read('progress', null) ?? history.reduce(addRound, fresh());
+const fs = $('#fullscreen');
+function showFullscreen() {
+  const on = !!document.fullscreenElement || document.body.classList.contains('expanded');
+  fs.innerHTML = icon(on ? 'minimize' : 'maximize');
+  fs.title = on ? 'Exit fullscreen' : 'Enter fullscreen';
+  fs.setAttribute('aria-label', fs.title);
+  fs.setAttribute('aria-pressed', on);
+  if (game && !paused) input.focus({ preventScroll: true });
 }
+fs.onclick = async () => {
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else if (document.body.classList.contains('expanded')) document.body.classList.remove('expanded');
+  else
+    try {
+      await document.documentElement.requestFullscreen();
+    } catch {
+      document.body.classList.add('expanded');
+    }
+  showFullscreen();
+};
+document.addEventListener('fullscreenchange', showFullscreen);
+showFullscreen();
 function preferences() {
+  fx.volume();
+  document.body.dataset.world = prefs.world;
+  document.body.dataset.size = prefs.size;
   document.body.classList.toggle('still', !prefs.motion);
   const b = $('#sound');
   b.innerHTML = icon(prefs.sound ? 'volume-2' : 'volume-x');
@@ -87,7 +118,7 @@ function preferences() {
 $('#sound').onclick = () => {
   prefs.sound = !prefs.sound;
   preferences();
-  tone(560);
+  fx.click();
   if (game && !paused) input.focus({ preventScroll: true });
 };
 preferences();
@@ -213,9 +244,7 @@ $('#particles').innerHTML = Array.from(
 ).join('');
 function preview() {
   if (game || page !== 'play') return;
-  const choices = pool(config)
-    .map((s) => s.text)
-    .sort((a, b) => a.length - b.length);
+  const choices = [...new Set(pool(config).map((s) => s.text))].sort((a, b) => a.length - b.length);
   const defaults = {
     Python: ['for i in range(n):', 'stack.pop()', 'return mid', 'if x in seen:', 'left += 1'],
     JavaScript: ['let i = 0;', 'stack.pop()', 'return mid;', 'if (x !== 0)', 'left++;'],
@@ -272,15 +301,15 @@ function start() {
   dialog.close();
   navigate('play');
   transition(true);
-  game = new Round(config);
+  game = new Round({ ...config, path: prefs.path === 'Shuffle' ? choosePath() : prefs.path });
   paused = false;
   $('#roundInfo').innerHTML =
-    `<span>${nameOf(config)} <small> · ${config.language} · ${config.level}</small></span><button id="pause" class="btn">${icon('pause')}Pause <kbd>Esc</kbd></button>`;
+    `<span>${nameOf(config)} <small> · ${config.language} · ${config.level} · ${prefs.motion ? game.config.path : 'Still'}</small></span><button id="pause" class="btn">${icon('pause')}Pause <kbd>Esc</kbd></button>`;
   $('#pause').onclick = pause;
   input.value = '';
   input.focus({ preventScroll: true });
   origin = performance.now();
-  tone(480, 0.14, 0.05);
+
   guide();
   tick();
   ensureVisible();
@@ -320,6 +349,7 @@ function updateDrops() {
       chip = document.createElement('span');
       chip.dataset.id = entry.id;
       chip.id = 'drop' + entry.id;
+      chip.dataset.entry = entrance();
       root.append(chip);
     }
     const key = [active, entry.progress, prefs.syntax].join();
@@ -332,13 +362,23 @@ function updateDrops() {
     }
     const classes = 'chip falling' + (active ? ' active' : '') + (progress > 0.78 ? ' danger' : '');
     if (chip.className !== classes) chip.className = classes;
+    const path = game.config.path;
+    const portals = path === 'Portals';
     const x = [50, 23, 77, 41, 70, 29][entry.id % 6];
-    if (!chip.style.left || chip.dataset.viewport !== viewport) {
+    if (chip.dataset.viewport !== viewport) {
       chip.dataset.viewport = viewport;
       chip.style.setProperty('--chars', entry.text.length);
-      chip.style.left = `clamp(${chip.offsetWidth / 2 + 5}px,${x}%,calc(100% - ${chip.offsetWidth / 2 + 5}px))`;
+      chip.style.setProperty('--half', chip.offsetWidth / 2 + 5 + 'px');
+      chip.style.setProperty('--x', x + '%');
     }
-    chip.style.top = prefs.motion ? 10 + progress * 76 + '%' : 15 + entry.slot * 29 + '%';
+    const vertical = path === 'Rise' ? 1 - progress : progress;
+    chip.style.top =
+      prefs.motion && !portals ? 10 + vertical * 76 + '%' : 15 + entry.slot * 29 + '%';
+    chip.style.setProperty(
+      '--dx',
+      prefs.motion && path === 'Drift' ? 12 * Math.sin(2 * Math.PI * progress) + '%' : '0%',
+    );
+    chip.classList.toggle('portal', portals && prefs.motion);
     chip.style.setProperty('--remaining', Math.round((1 - progress) * 100) + '%');
   }
 }
@@ -368,7 +408,7 @@ function advance() {
   }
   if (game.missed > missed) {
     feedback('Missed!');
-    tone(130, 0.2, 0.07);
+    fx.missed();
     guide();
   }
   return true;
@@ -382,21 +422,34 @@ function tick() {
 function type(key) {
   if (!advance()) return;
   const before = game.score;
+  const activeChip = game.target && $('#drop' + game.target.id);
   const result = game.type(key);
   if (result === 'error') {
     const target = game.target;
     const expected = target?.text[target.progress];
     feedback(expected ? 'Type ' + (expected === ' ' ? 'Space' : expected) : 'Wrong key');
     $('#typing').animate([{ background: '#712c42' }, { background: '#13141e' }], 250);
-    tone(115, 0.1, 0.06);
+    if (prefs.motion && activeChip)
+      activeChip.animate([{ translate: '-4px' }, { translate: '4px' }, { translate: '0' }], 135);
+    fx.wrong();
   } else if (result === 'cleared') {
     feedback('+' + (game.score - before), true);
-    tone(870, 0.17, 0.08);
+    fx.clear(activeChip, game.streak);
+    if (prefs.motion) {
+      $('#score').animate([{ scale: '1.18', color: '#ffcb59' }, { scale: '1' }], 250);
+      $('#streak').animate([{ scale: '1.22', color: '#ff7944' }, { scale: '1' }], 300);
+    }
     $('#cat').classList.remove('jump');
     void $('#cat').offsetWidth;
     $('#cat').classList.add('jump');
     game.advance(game.elapsed);
-  } else tone(390 + (game.correct % 6) * 30, 0.04, 0.018);
+  } else {
+    fx.hit();
+    if (prefs.motion) {
+      const el = $('#drop' + game.target.id);
+      el?.animate([{ filter: 'brightness(1.28)' }, { filter: 'brightness(1)' }], 135);
+    }
+  }
   guide();
   updateDrops();
   updateHud();
@@ -439,6 +492,10 @@ document.addEventListener('keydown', (e) => {
       if (!e.repeat) type(e.key);
     }
     return;
+  }
+  if (e.key === 'Escape' && document.body.classList.contains('expanded')) {
+    document.body.classList.remove('expanded');
+    showFullscreen();
   }
   if (e.key === 'Escape') {
     $('.select[aria-expanded=true]')?.focus();
@@ -518,14 +575,27 @@ function stop() {
 }
 function finish() {
   const result = game.result();
+  if (!prefs.motion) result.config.path = 'Still';
   result.personalBest = result.score > record;
   stop();
-  tone(660, 0.42, 0.08);
+  fx.finish();
   record = Math.max(record, result.score);
+  const before = profile.xp;
+  const oldStars = summaryOf(profile).stars;
+  addRound(profile, result);
+  result.xp = profile.xp - before;
+  result.stars = summaryOf(profile).stars - oldStars;
+  result.newLevel = level(before) !== level(profile.xp) ? level(profile.xp) : null;
   history = [result, ...history].slice(0, 30);
+  save('progress', profile);
   save('record', record);
   save('rounds', history);
   report(result);
+  if (prefs.motion)
+    $('.recap .earned').animate(
+      [{ scale: '.75', opacity: 0 }, { scale: '1.15', opacity: 1, offset: 0.7 }, { scale: '1' }],
+      420,
+    );
 }
 $('#help').onclick = () => {
   if (game) pause();
@@ -533,10 +603,11 @@ $('#help').onclick = () => {
     'How to play',
     `
     <h3>1. Pick a round</h3><p>Choose a topic, language and duration, or drill one problem from Challenges. Each snippet lasts 16 seconds on Easy, 11 on Normal or 7 on Hard.</p>
-    <h3>2. Catch the code</h3><p>Type any snippet’s first character to lock on. Match case, spaces and punctuation. Correct keys turn green. A wrong key counts immediately and leaves your place unchanged. Just type the right character next.</p>
+    <h3>2. Catch the code</h3><p>Watch the bar under each snippet. Type any snippet’s first character to lock on. Match case, spaces and punctuation. Correct keys turn green. A wrong key counts immediately and leaves your place unchanged. Just type the right character next.</p>
     <p>Use <kbd>Tab</kbd> or Switch to change targets without losing progress. Press <kbd>Esc</kbd> or Pause to take a break. With reduced motion, the bar under each snippet shows its remaining time.</p>
     <h3>3. Build a streak</h3><p>Clear a snippet for 10 points per character and 5 bonus points for each previous clear in your streak, up to 50 extra. Wrong keys and dropped snippets reset the streak. Code still in the air at the buzzer doesn’t count as missed.</p>
-    <h3>4. Review your run</h3><p>WPM counts five correct characters as one word. Accuracy measures correct keys divided by all attempts. You’re practicing typing, so code is never executed.</p>
+    <h3>4. Earn stars</h3><p>Open Challenges for the topic map. Clear one, three or all distinct snippets of a problem in one language to earn one, two or three stars. Each clear gives XP toward the next level.</p>
+    <h3>5. Review your run</h3><p>WPM counts five correct characters as one word. Accuracy measures correct keys divided by all attempts. You’re practicing typing, so code is never executed.</p>
     <button class="primary full" id="gotIt">Got it</button>`,
   );
   $('#gotIt').onclick = dismiss;
@@ -547,7 +618,9 @@ $('#settings').onclick = () => {
     'Settings',
     `${Object.entries({
       sound: 'Sound effects',
-      motion: 'Falling animation',
+      keys: 'Typing sounds',
+      motion: 'Motion',
+      particles: 'Spark effects',
       syntax: 'Syntax highlighting',
     })
       .map(
@@ -555,28 +628,136 @@ $('#settings').onclick = () => {
     <label class="row option">${name}<input type="checkbox" role="switch" id="pref-${key}" ${prefs[key] ? 'checked' : ''}></label>`,
       )
       .join('')}
-    <p>Turn off falling animation for stationary targets with countdown bars.</p>
+    <label class="row option">Volume <input type="range" min="0" max="100" id="pref-volume" value="${prefs.volume}"></label>
+    ${[
+      ['path', 'Movement', ['Shuffle', ...paths]],
+      ['world', 'Scene', ['Sunset', 'Moonlight', 'Jade', 'Arcade']],
+      ['size', 'Code size', ['Compact', 'Regular', 'Large']],
+    ]
+      .map(
+        ([key, title, opts]) =>
+          `<label class="row option">${title}<select id="pref-${key}">${opts.map((o) => `<option ${prefs[key] === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`,
+      )
+      .join('')}
+    <p>Shuffle picks a movement each round. Rain falls, Drift sways, Rise floats up and Portals appear in place. Movement changes apply next round. Turn motion off for stationary countdowns.</p>
     <button class="primary full" id="done">Done</button>`,
   );
-  all('#dialog input').forEach(
+  all('#dialog input,#dialog select').forEach(
     (b) =>
       (b.onchange = () => {
-        prefs[b.id.slice(5)] = b.checked;
+        prefs[b.id.slice(5)] =
+          b.type === 'checkbox' ? b.checked : b.type === 'range' ? +b.value : b.value;
+        if (game) all('.falling').forEach((el) => delete el.dataset.viewport);
         preferences();
+        if (['pref-sound', 'pref-volume'].includes(b.id)) fx.click();
         preview();
       }),
   );
   $('#done').onclick = dismiss;
 };
+let tierFilter = '',
+  view = 'map',
+  progressFilter = '';
+const topicIcons = [
+  'brackets',
+  'text-cursor',
+  'binary',
+  'arrow-left-right',
+  'search-code',
+  'layers',
+  'link-2',
+  'gallery-horizontal',
+  'fold-horizontal',
+  'coins',
+  'network',
+  'git-fork',
+  'boxes',
+  'share-2',
+  'workflow',
+  'waypoints',
+];
+const topicIcon = (topic) => icon(topicIcons[topicsOnMap.indexOf(topic)]);
+const meter = (value, max) =>
+  `<div class="meter"><i style="width:${max ? (100 * value) / max : 0}%"></i></div>`;
+function starsHTML(n) {
+  return `<span class="stars" aria-label="${n} of 3 stars">${[1, 2, 3].map((i) => `<span class="${i <= n ? 'earned' : ''}">${icon('star')}</span>`).join('')}</span>`;
+}
+function roadHeader() {
+  const info = summaryOf(profile);
+  return `<div class="roadHeader panel">
+ <div><small>LEVEL ${level(profile.xp)} · ${count(profile.xp)} XP</small>
+ <h2>${info.touched} <span>of ${info.size} problems started</span></h2>
+ ${meter(profile.xp % 250, 250)}<small>${250 - (profile.xp % 250)} XP to level ${level(profile.xp) + 1}</small></div>
+ <div class="medals"><span>${icon('star')}${info.stars} / 300 stars</span><span>${icon('crown')}${info.mastered} mastered</span></div>
+ </div>`;
+}
+function road() {
+  return `<div class="road panel"><div class="row"><h2>Skill map</h2><small>Suggested order · All topics open</small></div>
+ ${mapRows
+   .map(
+     (row, i) => `<div class="mapRow">${row
+       .map((t) => {
+         const info = summaryOf(
+           profile,
+           challenges.filter((c) => c.topic === t),
+         );
+         return `<button class="node ${info.mastered === info.size ? 'complete' : ''}" data-topic="${t}">
+   <span>${topicIcon(t)}${t}</span>
+   ${meter(info.stars, info.size * 3)}
+   <small>${info.stars} / ${info.size * 3} stars</small></button>`;
+       })
+       .join('')}</div>
+ ${
+   routes[i]
+     ? `<svg class="links" aria-hidden="true" viewBox="0 0 1000 50" preserveAspectRatio="none">${routes[
+         i
+       ]
+         .map(([a, b]) => {
+           const start = (1000 * (a + 0.5)) / row.length,
+             end = (1000 * (b + 0.5)) / mapRows[i + 1].length;
+           return `<path d="M${start} 0 C${start} 32 ${end} 18 ${end} 50"/>`;
+         })
+         .join('')}</svg>`
+     : ''
+ }`,
+   )
+   .join('')}</div>`;
+}
 function library() {
   $('#other').innerHTML = `<div class="row heading"><h1>Challenges</h1>
     <select aria-label="Language" id="language">${languages.map((l) => `<option ${l === config.language ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-    <p>Choose a problem to practice its code snippets or open the full exercise on LeetCode.</p>
-    <div class="filters"><input type="search" id="search" aria-label="Search challenges" placeholder="Search challenges…" value="${esc(query)}">
-    <select aria-label="Topic" id="filter"><option value="">All topics</option>${topics.map((t) => `<option ${t === libraryFilter ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-    <div id="cards"></div>`;
+    ${roadHeader()}
+    <details class="scoring"><summary>How do stars and XP work?</summary><p>Clear one snippet to get a star. Clear three different snippets for two stars, then every snippet in one language for three. Your best language sets each problem’s stars. Earn 5 XP per clear, 5 more if it was error-free and 15 extra for each new snippet in that language. Each level takes 250 XP.</p></details>
+    <div class="filters">
+    <div class="toggle"><button id="mapView">${icon('map')} Map</button><button id="listView">${icon('grid-2x2')} All 100</button></div>
+    <input type="search" id="search" aria-label="Search challenges" placeholder="Search problems…" value="${esc(query)}">
+    <select aria-label="Topic" id="filter"><option value="">All topics</option>${topicsOnMap.map((t) => `<option ${t === libraryFilter ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    <select aria-label="Problem difficulty" id="tier"><option value="">All difficulties</option>${tiers.map((t) => `<option ${tierFilter === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
+    <select aria-label="Progress" id="statusFilter"><option value="">All progress</option>${['New', 'In progress', 'Mastered'].map((t) => `<option ${progressFilter === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div id="libraryContent"></div>`;
+  $('#mapView').onclick = () => {
+    view = 'map';
+    query = libraryFilter = tierFilter = progressFilter = '';
+    library();
+  };
+  $('#listView').onclick = () => {
+    view = 'list';
+    query = libraryFilter = tierFilter = progressFilter = '';
+    library();
+  };
   $('#filter').onchange = (e) => {
     libraryFilter = e.target.value;
+    view = 'list';
+    cards();
+  };
+  $('#tier').onchange = (e) => {
+    tierFilter = e.target.value;
+    view = 'list';
+    cards();
+  };
+  $('#statusFilter').onchange = (e) => {
+    progressFilter = e.target.value;
+    view = 'list';
     cards();
   };
   $('#language').onchange = (e) => {
@@ -586,24 +767,54 @@ function library() {
   };
   $('#search').oninput = (e) => {
     query = e.target.value;
+    view = 'list';
     cards();
   };
   cards();
 }
 function cards() {
-  const list = challenges.filter(
-    (c) =>
-      (!libraryFilter || c.topic === libraryFilter) &&
-      (c.topic + ' ' + c.title).toLowerCase().includes(query.trim().toLowerCase()),
-  );
-  $('#cards').innerHTML =
-    list
-      .map(
-        (c) => `<button class="panel card" data-challenge="${c.slug}">
-    <small>${c.topic}</small><h3>${c.title}</h3>
-    <p>${c.task}</p><div class="row"><code>${syntax(c.snippets[config.language][1])}</code>${icon('arrow-right')}</div></button>`,
-      )
-      .join('') || '<p>No matches. Try a different topic or search term.</p>';
+  const map = view === 'map';
+  $('#mapView').setAttribute('aria-pressed', map);
+  $('#listView').setAttribute('aria-pressed', !map);
+  if (map) {
+    $('#libraryContent').innerHTML = road();
+    all('.node').forEach(
+      (b) =>
+        (b.onclick = () => {
+          view = 'list';
+          libraryFilter = b.dataset.topic;
+          library();
+          $('.filters').scrollIntoView({ block: 'start' });
+        }),
+    );
+    return;
+  }
+  const list = challenges
+    .filter((c) => {
+      const n = stars(profile, c);
+      const status = n === 3 ? 'Mastered' : n ? 'In progress' : 'New';
+      return (
+        (!libraryFilter || c.topic === libraryFilter) &&
+        (!tierFilter || tierFilter === c.tier) &&
+        (!progressFilter || progressFilter === status) &&
+        (c.topic + ' ' + c.title).toLowerCase().includes(query.trim().toLowerCase())
+      );
+    })
+    .sort((a, b) => tiers.indexOf(a.tier) - tiers.indexOf(b.tier));
+  $('#libraryContent').innerHTML =
+    `<div class="row listing"><h2>${libraryFilter || 'All topics'} <small>· ${list.length} problems</small></h2>
+ ${list.length ? '<button class="btn" id="surprise">' + icon('shuffle') + ' Pick one</button>' : ''}</div>
+ <div id="cards">${
+   list
+     .map(
+       (c) => `<button class="panel card" data-challenge="${c.slug}">
+    <div class="row"><small>${c.topic}</small>${starsHTML(stars(profile, c))}</div><h3>${c.title}</h3>
+    <p>${esc(c.task)}</p><div class="row"><span class="${c.tier}">${c.tier}</span>${icon('arrow-right')}</div></button>`,
+     )
+     .join('') || '<p>No matches. Change a filter or clear your search.</p>'
+ }</div>`;
+  if (list.length)
+    $('#surprise').onclick = () => details(list[Math.floor(Math.random() * list.length)]);
   all('[data-challenge]').forEach((b) => (b.onclick = () => details(find(b.dataset.challenge))));
 }
 function drill(slug, language = config.language) {
@@ -613,12 +824,13 @@ function drill(slug, language = config.language) {
   $('#start').focus({ preventScroll: true });
 }
 function details(c) {
+  const lines = profile.problems[c.slug]?.lines[config.language] || [];
   modal(
     c.title,
-    `<small>${c.topic} · ${config.language}</small><p>${c.task}</p>
-    <code class="example">${esc(c.example)}</code><h3>Approach</h3><p>${c.insight}</p>
+    `<div class="row"><small>${c.topic} · ${config.language} · ${c.tier}</small>${starsHTML(stars(profile, c))}</div><p>${esc(c.task)}</p>
+    <code class="example">${esc(c.example)}</code><h3>Approach</h3><p>${esc(c.insight)}</p>
     <div class="line"><span>Time ${c.time}</span><span>Space ${c.space}</span></div>
-    <h3>Typing snippets</h3><div class="lines">${c.snippets[config.language].map((s) => `<code>${syntax(s)}</code>`).join('')}</div>
+    <h3>Typing snippets · ${lines.length}/${c.snippets[config.language].length} cleared</h3><div class="lines">${c.snippets[config.language].map((s, i) => `<code>${lines.includes(i) ? '✓ ' : '· '}${syntax(s)}</code>`).join('')}</div>
     <button class="primary full" id="drill">${icon('gamepad-2')} Practice this challenge</button>
     <a class="link" target="_blank" rel="noopener noreferrer" href="https://leetcode.com/problems/${c.slug}/">Open on LeetCode ${icon('arrow-right')}</a>`,
   );
@@ -629,35 +841,158 @@ const metrics = (pairs) =>
 const percent = (r) => (r.accuracy === null ? '—' : r.accuracy + '%');
 const stamp = (r) =>
   new Date(r.date).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const elapsedLabel = (s) =>
+  s >= 3600
+    ? Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm'
+    : s >= 60
+      ? Math.floor(s / 60) + 'm ' + (s % 60 ? (s % 60) + 's' : '')
+      : s + 's';
+const rate = (x, y) => (y ? (100 * x) / y : 0);
+const weakKeys = (keys) =>
+  Object.entries(keys)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([k, n]) => `<span><kbd>${k === ' ' ? 'Space' : esc(k)}</kbd> × ${n}</span>`)
+    .join('');
+function bar(label, num, den) {
+  return `<div class="measure"><div class="row"><span>${label}</span><b>${percentOf(num, den)}</b></div>${meter(num, den)}<small>${count(num)} of ${count(den)}</small></div>`;
+}
+function quality(m) {
+  return `<div class="quality">${bar('Correct keys', m.correct, m.correct + m.errors)}${bar('Cleared before timeout', m.cleared, m.cleared + m.missed)}${bar('Error-free clears', m.clean, m.cleared)}</div>`;
+}
+function historyList() {
+  return `<h2>Recent rounds</h2><p>Select a round to see its full report.</p>
+ <div class="panel history">${history.map((r, i) => `<button data-index="${i}"><div>${describe(r.config)}<small>${stamp(r)} · ${r.config.path || 'Rain'} · ${r.cleared} cleared · ${r.missed} missed</small></div><span>${r.wpm} WPM · ${percent(r)}</span><strong>${count(r.score)} pts</strong>${icon('chevron-right')}</button>`).join('')}</div>`;
+}
+function trend() {
+  const field = $('#trendField').value;
+  const items = [...history].reverse();
+  const unit = { wpm: ' WPM', accuracy: '%', cleared: ' clears', score: ' pts' }[field];
+  const max = field === 'accuracy' ? 100 : Math.max(1, ...items.map((r) => r[field]));
+  $('#trend').innerHTML = items
+    .map((r, i) => {
+      const label = r[field] === null ? 'No attempts' : count(r[field]) + unit;
+      return `<button data-trend="${items.length - 1 - i}" style="height:${Math.max(4, (90 * r[field]) / max)}%" aria-label="${stamp(r)} · ${label}" title="${label}"><span>${items.length <= 8 ? (r[field] ?? '—') : ''}</span></button>`;
+    })
+    .join('');
+  all('[data-trend]').forEach((b) => {
+    const item = history[b.dataset.trend];
+    b.onmouseenter = b.onfocus = () =>
+      ($('#trendNote').textContent =
+        stamp(item) +
+        ' · ' +
+        describe(item.config) +
+        ' · ' +
+        (item[field] === null ? 'No keys' : count(item[field]) + unit));
+    b.onclick = () => report(item);
+  });
+}
+function topicRows(buckets, round = false) {
+  const rows = Object.entries(buckets).sort((a, b) => b[1].cleared - a[1].cleared);
+  return `<h2>By topic</h2><p>Open a topic to see each problem. Clear rate excludes snippets still on screen when time ran out.</p>
+ <div class="byTopic">${rows
+   .map(([topic, m]) => {
+     const items = challenges.filter(
+       (c) => c.topic === topic && (!round || buckets[topic].items[c.slug]),
+     );
+     const progress = summaryOf(profile, items);
+     return `<details class="panel topicStats">
+ <summary><span class="topicName">${topicIcon(topic)}<span>${topic}<small>${round ? m.cleared + ' cleared · ' + m.missed + ' missed' : quantity(m.games, 'round') + ' · ' + progress.mastered + '/' + items.length + ' mastered'}</small></span></span>
+ <span><small>Accuracy</small>${keyAccuracy(m)}${meter(m.correct, m.errors + m.correct)}</span>
+ <span><small>Clear rate</small>${completion(m)}${meter(m.cleared, m.cleared + m.missed)}</span>
+ <span><small>Avg. clear</small>${meanTime(m)}</span>${icon('chevron-down')}</summary>
+ <div class="inside">
+ <p>${count(m.points)} points · ${m.cleared} cleared · ${m.clean} error-free · ${m.missed} missed · ${count(m.correct)} correct keys · ${quantity(m.errors, 'error')}</p>
+ ${items
+   .map((c) => {
+     const stats = round ? m.items[c.slug] : profile.problems[c.slug];
+     return `<button data-practice="${c.slug}" class="row practice">
+ <span>${c.title}<small>${stats ? stats.cleared + ' cleared · ' + stats.missed + ' missed · ' + quantity(stats.errors, 'error') + ' · ' + keyAccuracy(stats) + ' accuracy · ' + meanTime(stats) + ' avg. clear' : 'No attempts yet'}</small></span>
+ ${round ? '' : starsHTML(stars(profile, c))}${icon('arrow-right')}</button>`;
+   })
+   .join('')}
+ </div></details>`;
+   })
+   .join('')}</div>`;
+}
+function attachPractice(lang) {
+  all('[data-practice]').forEach((b) => (b.onclick = () => drill(b.dataset.practice, lang)));
+}
+function overview() {
+  const p = profile;
+  const list = Object.entries(p.problems)
+    .filter(([, m]) => m.errors || m.missed)
+    .sort((a, b) => b[1].errors + b[1].missed - a[1].errors - a[1].missed);
+  const weakest = list[0];
+  const scorePerGame = Math.round(p.score / p.games);
+  return `${roadHeader()}
+ ${metrics([
+   ['Rounds', count(p.games)],
+   ['Time played', elapsedLabel(p.seconds)],
+   ['Average WPM', speed(p.correct, p.seconds)],
+   ['Accuracy', keyAccuracy(p)],
+ ])}
+ <div class="breakdown">
+ <article class="panel"><div class="row"><h2>Last ${history.length} ${history.length === 1 ? 'round' : 'rounds'}</h2>
+ <select id="trendField" aria-label="Trend metric"><option value="wpm">WPM</option><option value="accuracy">Accuracy</option><option value="cleared">Clears</option><option value="score">Score</option></select></div>
+ <div class="chart" id="trend"></div><div class="row"><small>Oldest</small><small>Latest</small></div><p id="trendNote">Select a bar for the full round report.</p></article>
+ <article class="panel"><h2>Next practice</h2>
+ ${weakest ? `<p><b>${find(weakest[0]).title}</b> has the most errors and misses combined. You missed ${quantity(weakest[1].missed, 'snippet')} and made ${quantity(weakest[1].errors, 'key error')}.</p>` : '<p>Try a new topic or aim for a perfect round with no key errors or timeouts.</p>'}
+ ${Object.keys(p.keys).length ? `<small>Most frequently missed keys</small><div class="keys">${weakKeys(p.keys)}</div>` : ''}
+ ${weakest ? `<button data-practice="${weakest[0]}" class="btn">Practice again ${icon('arrow-right')}</button>` : '<button data-page="challenges" class="btn">Explore map</button>'}</article></div>
+ <h2>All-time performance</h2>
+ <article class="panel">${quality(p)}
+ <p>${quantity(p.cleared, 'clear')} · ${quantity(p.missed, 'miss', 'misses')} · ${quantity(p.errors, 'wrong key')} · ${quantity(p.flawless, 'perfect round')} · ${quantity(Object.keys(p.days).length, 'day')} played</p></article>
+ ${metrics([
+   ['Best score', count(record)],
+   ['Avg. score', count(scorePerGame)],
+   ['Fastest WPM', p.fastest],
+   ['Longest streak', p.best],
+ ])}
+ <h2>By language</h2><div class="languages">${Object.entries(p.languages)
+   .map(
+     ([lang, m]) => `
+ <article class="panel"><h3>${lang}</h3><p>${quantity(m.games, 'round')} · ${elapsedLabel(m.duration)} · ${speed(m.correct, m.duration)} WPM</p>${bar('Accuracy', m.correct, m.correct + m.errors)}<p>${m.cleared} cleared · ${m.missed} missed · ${quantity(m.errors, 'error')}</p></article>`,
+   )
+   .join('')}</div>`;
+}
 function stats() {
   const n = history.length;
-  const total = (field) => history.reduce((sum, r) => sum + r[field], 0);
-  const attempted = total('correct') + total('errors');
   $('#other').innerHTML =
     `<div class="row heading"><h1>My stats</h1>${n ? '<button class="btn" id="clear">' + icon('trash-2') + ' Clear history</button>' : ''}</div>
-    <p>${storageOK ? 'The last 30 rounds are saved in this browser.' : 'Browser storage is unavailable. Results may disappear on reload.'} Your best score spans all modes.</p>
-    ${
-      n
-        ? metrics([
-            ['Best score', count(record)],
-            ['Fastest WPM', Math.max(...history.map((r) => r.wpm))],
-            ['Accuracy', attempted ? Math.round((100 * total('correct')) / attempted) + '%' : '—'],
-            ['Cleared', count(total('cleared'))],
-          ]) +
-          `<h2>Recent rounds</h2><div class="panel history">${history.map((r, i) => `<button data-index="${i}"><div>${describe(r.config)}<small>${stamp(r)}</small></div><span>${r.wpm} WPM · ${percent(r)}</span><strong>${count(r.score)} pts</strong>${icon('chevron-right')}</button>`).join('')}</div>`
-        : `<div class="panel empty">${icon('chart-column')}<h2>No rounds yet</h2><p>Finish a round to see your speed, accuracy and scoring history.</p><button class="primary" data-page="play">Go to play</button></div>`
-    }`;
+ <p>${storageOK ? 'Progress stays in this browser. Totals include all saved play, with detailed reports for the latest 30 rounds.' : 'Storage unavailable. Results may disappear on reload.'}</p>
+ ${
+   n
+     ? `<div class="statsNav"><a href="#overview">Overview</a><a href="#topics">Topics</a><a href="#history">Rounds</a></div>
+ <div id="overview">${overview()}</div><div id="topics">${topicRows(profile.topics)}</div>
+ <div id="history">${historyList()}</div>`
+     : `<div class="panel empty">${icon('chart-column')}<h2>No rounds yet</h2><p>Finish a round to see your speed, accuracy and scoring history.</p><button class="primary" data-page="play">Go to play</button></div>`
+ }`;
+  if (n) {
+    all('.statsNav a').forEach(
+      (a) =>
+        (a.onclick = (e) => {
+          e.preventDefault();
+          $(a.hash).scrollIntoView();
+        }),
+    );
+    $('#trendField').onchange = trend;
+    trend();
+    attachPractice();
+  }
   all('[data-index]').forEach((b) => (b.onclick = () => report(history[b.dataset.index])));
   if (n)
     $('#clear').onclick = () => {
       modal(
         'Clear history?',
-        `<p>This permanently removes the saved rounds and best score from this browser.</p><div class="line"><button id="cancel" class="btn">Cancel</button><button class="btn" id="confirm">Clear history</button></div>`,
+        `<p>This permanently removes the saved rounds, stars, XP and all statistics from this browser.</p><div class="line"><button id="cancel" class="btn">Cancel</button><button class="btn" id="confirm">Clear history</button></div>`,
       );
       $('#cancel').onclick = dismiss;
       $('#confirm').onclick = () => {
         record = 0;
         history = [];
+        profile = fresh();
+        save('progress', profile);
         save('rounds', []);
         save('record', 0);
         dialog.close();
@@ -675,20 +1010,29 @@ function report(r) {
   const trouble = r.log
     .filter((item) => item.errors || item.status === 'missed')
     .sort((a, b) => b.errors - a.errors)[0];
-  const groups = {};
-  for (const item of r.log) {
-    const topic = find(item.slug).topic;
-    const group = (groups[topic] ||= {
-      cleared: 0,
-      missed: 0,
-      remaining: 0,
-      errors: 0,
-      correct: 0,
-    });
-    group[item.status]++;
-    group.correct += item.progress;
-    group.errors += item.errors;
+  const sample = addRound(fresh(), r);
+  const groups = sample.topics;
+  for (const [slug, problem] of Object.entries(sample.problems)) {
+    const group = groups[find(slug).topic];
+    group.items ||= {};
+    group.items[slug] = problem;
   }
+  const cleared = r.log
+    .filter((e) => e.status === 'cleared')
+    .sort((a, b) => a.end - a.start - (b.end - b.start));
+  const sum = cleared.reduce((n, item) => n + item.end - item.start, 0);
+  const delays = r.log
+    .filter((item) => item.firstKey !== undefined)
+    .map((item) => item.firstKey - item.start);
+  const previous = history
+    .slice(history.indexOf(r) + 1)
+    .find((item) => describe(item.config) === describe(r.config));
+  const compare = (a, b) =>
+    a === b ? 'unchanged at ' + count(a) : (a > b ? '+' : '−') + Math.abs(a - b);
+  const delta = previous
+    ? `Compared with your last ${describe(r.config)} round, ${compare(r.wpm, previous.wpm)} WPM and ${compare(r.score, previous.score)} points.`
+    : 'Finish another round with these settings to compare your pace and score.';
+  const xp = r.xp ?? 0;
   const note = !attempts
     ? 'No keys attempted. Type the first character of any snippet to begin.'
     : trouble
@@ -698,8 +1042,9 @@ function report(r) {
         : 'Keep practicing to clear a full snippet before time runs out.';
   $('#other').innerHTML = `<div class="row heading"><h1>Round summary</h1>
     <div class="line"><button class="btn" data-page="play">Change mode</button><button class="primary" id="again">${icon('rotate-ccw')} Play again</button></div></div>
-    <p>${describe(r.config)} · ${stamp(r)} ${r.personalBest ? '<em>New best!</em>' : ''}</p>
+    <p>${describe(r.config)} · ${r.config.path || 'Rain'} · ${stamp(r)} ${r.personalBest ? '<em>New best!</em>' : ''}</p>
     ${!storageOK ? '<p>Storage unavailable. Save this page before leaving if you need a copy.</p>' : ''}
+    <article class="panel recap"><div class="row"><h2>${sample.flawless ? 'Perfect round!' : r.cleared ? quantity(r.cleared, 'snippet') + ' cleared' : 'Keep practicing'}</h2><div class="earned">${r.xp === undefined ? 'Archived round' : '+' + xp + ' XP'} ${r.stars ? ' · +' + r.stars + ' ★' : ''} ${r.newLevel ? ' · Level ' + r.newLevel + '!' : ''}</div></div><p>${delta}</p>${quality(sample)}</article>
     ${metrics([
       ['Score', count(r.score)],
       ['WPM', r.wpm],
@@ -719,16 +1064,16 @@ function report(r) {
       ${keys.length ? '<small>Expected keys when you made a mistake.</small>' : ''}
       ${trouble ? `<button class="btn" id="retry">Practice ${find(trouble.slug).title} ${icon('arrow-right')}</button>` : ''}</article>
     </div>
-    <h2>By topic</h2><div class="panel scroll"><table><thead><tr><th>Topic</th><th>Cleared</th><th>Missed</th><th>Errors</th><th>Accuracy</th></tr></thead><tbody>
-    ${Object.entries(groups)
-      .map(
-        ([topic, g]) =>
-          `<tr><td>${topic}</td><td>${g.cleared}</td><td>${g.missed}</td><td>${g.errors}</td><td>${g.correct + g.errors ? accuracy(g) + '%' : '—'}</td></tr>`,
-      )
-      .join('')}</tbody></table></div>
+    <article class="panel timing"><h2>Timing</h2>
+    <p>${delays.length ? 'Your first correct key arrived ' + (delays.reduce((a, b) => a + b, 0) / delays.length).toFixed(2) + 's after a snippet appeared on average. This includes time spent on other targets. ' : ''}
+    ${cleared.length ? 'You cleared snippets in ' + (sum / cleared.length).toFixed(2) + 's on average.' : 'No snippets cleared yet.'}</p>
+    ${cleared.length ? `<div class="timingRow"><strong>Fastest</strong> <code>${esc(cleared[0].text)}</code><b>${(cleared[0].end - cleared[0].start).toFixed(2)}s</b></div>` : ''}
+    ${cleared.length > 1 ? `<div class="timingRow"><strong>Slowest</strong> <code>${esc(cleared.at(-1).text)}</code><b>${(cleared.at(-1).end - cleared.at(-1).start).toFixed(2)}s</b></div>` : ''}</article>
+    ${topicRows(groups, true)}
     <h2>Snippet breakdown</h2><p>Times run from appearance to clear or drop. Snippets still falling at the end are marked “remaining” and carry no penalty.</p>
     <div class="panel scroll"><table><thead><tr><th>Code</th><th>Challenge</th><th>Result</th><th>Keys</th><th>Errors</th><th>Time</th><th>Points</th></tr></thead><tbody>
     ${r.log.map((item) => `<tr><td><code>${syntax(item.text)}</code></td><td><button class="link" data-drill="${item.slug}">${find(item.slug).title}</button></td><td class="${item.status}">${item.status}</td><td>${item.progress}/${item.text.length}</td><td>${item.errors}</td><td>${((item.end ?? duration) - item.start).toFixed(1)}s</td><td>${item.points}</td></tr>`).join('')}</tbody></table></div>`;
+  attachPractice(language);
   $('#again').onclick = () => {
     Object.assign(config, r.config);
     start();

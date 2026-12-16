@@ -24,7 +24,8 @@ with sync_playwright() as p:
         click('#help')
         click('#gotIt')
         click('nav [data-page=challenges]')
-        assert page.locator('.card').count()==24
+        click("#listView")
+        assert page.locator('.card').count()==100
         page.select_option('#language','C++')
         page.fill('#search','two sum')
         assert page.locator('.card').count()==1

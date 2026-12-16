@@ -11,8 +11,8 @@ function round() {
 }
 
 test('every drill has a varied playable pool in each language', () => {
-  assert.equal(topics.length, 8);
-  assert.equal(new Set(challenges.map((c) => c.slug)).size, 24);
+  assert.equal(topics.length, 16);
+  assert.equal(new Set(challenges.map((c) => c.slug)).size, 100);
   for (const language of languages)
     for (const { slug } of challenges) {
       const items = pool({ ...config, language, slug });
@@ -114,4 +114,109 @@ test('a full mixed game reconciles all counters across intervals and logs', () =
         game.log.reduce((n, x) => n + x.errors, 0),
       );
     }
+});
+
+import {
+  fresh,
+  addRound,
+  summaryOf,
+  stars,
+  mapRows,
+  routes,
+  topicsOnMap,
+  keyAccuracy,
+  meanTime,
+  completion,
+  level,
+} from '../progress.js';
+import { randomBag, clicks } from '../effects.js';
+import { sprite } from '../sprite.js';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+
+test('each roadmap node is reachable and includes distinct problem drills', () => {
+  assert.deepEqual([...topicsOnMap].sort(), [...topics].sort());
+  routes.forEach((group, i) => {
+    for (const [from, to] of group) assert.ok(mapRows[i][from] && mapRows[i + 1][to]);
+    assert.equal(new Set(group.map(([a, b]) => b)).size, mapRows[i + 1].length);
+  });
+  for (const c of challenges) {
+    assert.ok(c.tier && c.task && c.example && c.insight);
+    for (const lines of Object.values(c.snippets)) assert.equal(new Set(lines).size, lines.length);
+  }
+});
+test('all 26 clicks are unique non-silent samples and bags avoid immediate repeats', () => {
+  const wave = readFileSync(new URL('../assets/interface.wav', import.meta.url));
+  assert.equal(clicks.length, 26);
+  const hashes = clicks.map((key) => {
+    const [start, len] = sprite[key];
+    const pcm = wave.subarray(44 + start * 2, 44 + (start + len) * 2);
+    assert.ok(pcm.some((v) => v !== 0));
+    assert.equal(pcm.length, len * 2);
+    return createHash('sha256').update(pcm).digest('hex');
+  });
+  assert.equal(new Set(hashes).size, 26);
+  const get = randomBag(clicks);
+  let last;
+  for (let j = 0; j < 10; j++) {
+    const batch = Array.from({ length: 26 }, get);
+    assert.equal(new Set(batch).size, 26);
+    assert.notEqual(last, batch[0]);
+    last = batch.at(-1);
+  }
+});
+test('stars use distinct lines per language and total stats survive beyond 30 rounds', () => {
+  const total = fresh(),
+    problem = challenges[0];
+  const play = (text, language = 'Python') => {
+    const game = new Round({ ...config, language, slug: problem.slug });
+    game.queue = game.options.filter((item) => item.text === text);
+    game.advance(0);
+    for (const key of text) game.type(key);
+    game.advance(30);
+    addRound(total, game.result());
+  };
+  const lines = problem.snippets.Python;
+  for (let i = 0; i < 32; i++) play(lines[0]);
+  assert.equal(total.xp, 335);
+  assert.equal(level(total.xp), 2);
+  assert.equal(stars(total, problem), 1);
+  play(problem.snippets.JavaScript[0], 'JavaScript');
+  play(lines[1]);
+  assert.equal(stars(total, problem), 1);
+  play(lines[2]);
+  assert.equal(stars(total, problem), 2);
+  lines.slice(3).forEach((text) => play(text));
+  assert.equal(summaryOf(total).mastered, 1);
+  assert.equal(total.games, 32 + lines.length);
+  assert.equal(total.clean, total.games);
+  assert.equal(total.topics.Arrays.games, total.games);
+  assert.equal(total.languages.Python.games, total.games - 1);
+  assert.equal(total.flawless, total.games);
+  assert.equal(keyAccuracy(total), '100%');
+  assert.equal(completion(total), '100%');
+  assert.equal(meanTime(total.topics.Arrays), '0.0s');
+});
+test('partial progress, failed keys and timeouts count once per category', () => {
+  const total = fresh();
+  const game = round();
+  game.type('~');
+  game.advance(0.3);
+  game.type(game.live[0].text[0]);
+  game.advance(12);
+  game.advance(14);
+  for (const ch of game.live[0].text) game.type(ch);
+  game.advance(30);
+  addRound(total, game.result());
+  assert.equal(game.log[0].firstKey, 0.3);
+  assert.equal(total.clean, 1);
+  assert.equal(total.missed, 1);
+  assert.equal(total.errors, 1);
+  assert.equal(completion(total), '50%');
+  for (const key of ['cleared', 'missed', 'errors', 'correct', 'clean']) {
+    assert.equal(
+      Object.values(total.topics).reduce((a, b) => a + b[key], 0),
+      total[key],
+    );
+  }
 });

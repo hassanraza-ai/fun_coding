@@ -316,8 +316,13 @@ const rows = [
 ];
 
 export const languages = ['Python', 'JavaScript', 'C++'];
-export const challenges = rows.map(
-  ([topic, title, slug, task, example, insight, time, space, ...sets]) => ({
+const ratings = [1, 2, 2, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 2, 2, 1, 1, 1, 2, 1, 2, 1, 2, 2];
+import { more } from './more.js';
+export const tiers = ['Beginner', 'Intermediate', 'Advanced'];
+export const challenges = rows
+  .concat(more)
+  .map(([topic, title, slug, task, example, insight, time, space, ...sets], i) => ({
+    tier: tiers[(ratings[i] ?? sets[3]) - 1],
     topic,
     title,
     slug,
@@ -327,6 +332,5 @@ export const challenges = rows.map(
     time,
     space,
     snippets: Object.fromEntries(languages.map((language, i) => [language, sets[i].split('|')])),
-  }),
-);
+  }));
 export const topics = [...new Set(challenges.map((c) => c.topic))];

@@ -123,6 +123,7 @@ export class Round {
       this.keys[expected] = (this.keys[expected] || 0) + 1;
       return 'error';
     }
+    entry.firstKey ??= this.elapsed;
     this.correct++;
     this.interval.correct++;
     entry.progress++;
