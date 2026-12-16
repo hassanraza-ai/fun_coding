@@ -1,5 +1,6 @@
 import { challenges } from './challenges.js';
 
+export const waveModes = ['Pulse', 'Volley', 'Relay'];
 export const levels = { Easy: 16, Normal: 11, Hard: 7 };
 export function pool(config) {
   return challenges
@@ -35,6 +36,11 @@ export class Round {
     this.log = [];
     this.keys = {};
     this.target = null;
+    this.mode = config.path || 'Rain';
+    this.wave = 0;
+    this.waveClears = 0;
+    this.waveLeft = 0;
+    this.relayQueue = [];
     this.intervals = Array.from({ length: config.duration / 5 }, () => ({
       correct: 0,
       errors: 0,
@@ -50,20 +56,28 @@ export class Round {
     return this.intervals[Math.floor(this.elapsed / 5)];
   }
 
-  spawn() {
+  draw() {
     // Distinct initials let players choose any visible snippet without a mouse.
     const available = (item) => this.live.every((other) => other.text[0] !== item.text[0]);
     if (!this.queue.some(available)) this.queue = shuffled(this.options);
     let i = this.queue.findIndex((item) => available(item) && item.text !== this.log.at(-1)?.text);
     if (i < 0) i = this.queue.findIndex(available);
     if (i < 0) return;
-    const item = this.queue.splice(i, 1)[0];
-    const life = levels[this.config.level];
+    return this.queue.splice(i, 1)[0];
+  }
+
+  spawn(item = this.draw()) {
+    if (!item) return;
+    const base = levels[this.config.level];
+    const life = base * ({ Pulse: 0.65, Volley: 1.6, Relay: 0.8 }[this.mode] || 1);
     const slot = [0, 1, 2].find((id) => !this.live.some((x) => x.slot === id));
     const entry = {
       ...item,
       slot,
       id: this.log.length,
+      mode: this.mode,
+      wave: this.wave,
+      deadline: this.elapsed + life,
       start: this.elapsed,
       life,
       progress: 0,
@@ -81,16 +95,37 @@ export class Round {
     this.live.splice(this.live.indexOf(entry), 1);
     entry.status = status;
     entry.end = this.elapsed;
+    if (this.wave) {
+      this.waveLeft--;
+      if (status === 'cleared') this.waveClears++;
+    }
     this[status]++;
     this.interval[status]++;
+  }
+
+  nextWave() {
+    if (!this.waveLeft) {
+      this.mode =
+        this.config.path === 'Remix' ? waveModes[this.wave % waveModes.length] : this.config.path;
+      this.wave++;
+      this.waveLeft = this.mode === 'Pulse' ? 1 : 3;
+      this.waveClears = 0;
+    }
+    if (this.mode === 'Relay') {
+      this.spawn(this.relayQueue.shift());
+      // The upcoming item is only a preview. Its timer starts when it takes center stage.
+      if (this.waveLeft > 1) this.relayQueue.push(this.draw());
+    } else {
+      for (let n = 0; n < this.waveLeft; n++) this.spawn();
+    }
   }
 
   advance(time) {
     if (this.finished) return;
     const end = Math.min(time, this.config.duration);
     // Process deadlines before the next key, even on slow frames.
-    for (const entry of [...this.live].sort((a, b) => a.start + a.life - b.start - b.life)) {
-      const due = entry.start + entry.life;
+    for (const entry of [...this.live].sort((a, b) => a.deadline - b.deadline)) {
+      const due = entry.deadline;
       if (due <= end && due < this.config.duration) {
         this.elapsed = due;
         this.remove(entry, 'missed');
@@ -99,6 +134,10 @@ export class Round {
     }
     this.elapsed = end;
     if (this.finished) return;
+    if (this.config.path === 'Remix' || waveModes.includes(this.config.path)) {
+      if (!this.live.length) this.nextWave();
+      return;
+    }
     if (!this.live.length || (this.live.length < 3 && this.elapsed >= this.next)) this.spawn();
   }
 
@@ -127,10 +166,16 @@ export class Round {
     this.correct++;
     this.interval.correct++;
     entry.progress++;
+    if (this.mode === 'Pulse')
+      entry.deadline = Math.min(this.elapsed + entry.life, entry.deadline + 0.25);
     if (entry.progress < entry.text.length) return 'hit';
     this.streak++;
     this.best = Math.max(this.best, this.streak);
     entry.points = entry.text.length * 10 + Math.min(10, this.streak - 1) * 5;
+    if (this.waveClears === 2 && this.waveLeft === 1) {
+      entry.bonus = 50;
+      entry.points += entry.bonus;
+    }
     this.score += entry.points;
     this.remove(entry, 'cleared');
     return 'cleared';

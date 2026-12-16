@@ -1,4 +1,4 @@
-import { effects, paths, choosePath, entrance } from './effects.js';
+import { effects, paths, entrance } from './effects.js';
 import {
   fresh,
   addRound,
@@ -14,7 +14,7 @@ import {
   level,
 } from './progress.js';
 import { challenges, topics, languages, tiers } from './challenges.js';
-import { Round, levels, clock, accuracy, speed, pool } from './game.js';
+import { Round, levels, waveModes, clock, accuracy, speed, pool } from './game.js';
 
 const $ = (selector) => document.querySelector(selector);
 const all = (selector) => [...document.querySelectorAll(selector)];
@@ -72,12 +72,23 @@ const prefs = {
   syntax: true,
   keys: true,
   volume: 55,
-  path: 'Shuffle',
+  path: 'Remix',
   particles: true,
   world: 'Sunset',
   size: 'Regular',
   ...read('prefs', {}),
 };
+const modes = {
+  Remix: ['sparkles', 'Rotate through Pulse, Volley and Relay in one round.'],
+  Pulse: ['activity', 'Type a single target. Each correct key refills the ring.'],
+  Volley: ['target', 'Clear all three targets in any order before the shared timer runs out.'],
+  Relay: ['chevrons-right', 'Type three in sequence. Watch the next snippet slide into place.'],
+  Rain: ['arrow-down-to-line', 'Catch the falling snippets before they land.'],
+  Drift: ['audio-lines', 'Chase the snippets as they sway from side to side.'],
+  Rise: ['arrow-up-right', 'Clear each snippet before it floats off the top.'],
+  Portals: ['circle-dot', 'Pick a portal. Beat its individual countdown.'],
+};
+if (!Object.hasOwn(modes, prefs.path)) prefs.path = 'Remix';
 const fx = effects(prefs);
 let history = read('rounds', []);
 let record = read('record', 0);
@@ -104,7 +115,31 @@ fs.onclick = async () => {
 };
 document.addEventListener('fullscreenchange', showFullscreen);
 showFullscreen();
+$('#mode').onclick = () => {
+  modal(
+    'Choose a game mode',
+    `<div class="modeList">${Object.entries(modes)
+      .map(
+        ([name, [mark, hint]]) => `
+ <button data-mode="${name}" aria-pressed="${name === prefs.path}">${icon(mark)}<span>${name}<small>${hint}</small></span>${name === prefs.path ? icon('check') : ''}</button>`,
+      )
+      .join('')}</div>`,
+  );
+  all('[data-mode]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        prefs.path = b.dataset.mode;
+        preferences();
+        dismiss();
+        $('#start').focus({ preventScroll: true });
+      }),
+  );
+};
 function preferences() {
+  const [mark, hint] = modes[prefs.path];
+  $('#mode').innerHTML = icon(mark) + prefs.path + icon('chevron-down');
+  $('#mode').title = 'Game mode · ' + hint;
+  $('#hint').textContent = hint;
   fx.volume();
   document.body.dataset.world = prefs.world;
   document.body.dataset.size = prefs.size;
@@ -209,11 +244,16 @@ document.addEventListener('focusin', (e) => {
   if (!e.target.closest('.dropdown')) closeMenus();
 });
 function transition(playing) {
-  for (const id of ['selectors', 'duration', 'launch', 'rest']) $('#' + id).hidden = playing;
+  for (const id of ['selectors', 'mode', 'duration', 'launch', 'rest'])
+    $('#' + id).hidden = playing;
   for (const id of ['typing', 'roundInfo']) $('#' + id).hidden = !playing;
   document.body.classList.toggle('playing', playing);
   if (!playing) document.body.classList.remove('compact');
   $('#feedback').textContent = '';
+  $('#stage').replaceChildren();
+  $('#stage').removeAttribute('data-id');
+  $('#arena').removeAttribute('data-play');
+  $('#release').hidden = false;
   $('#drops').replaceChildren();
 }
 function navigate(dest) {
@@ -295,23 +335,23 @@ function updateHud() {
     if (el.textContent !== String(value)) el.textContent = value;
   }
 }
-function start() {
+function start(mode = prefs.path) {
   if (game) return;
   closeMenus();
   dialog.close();
   navigate('play');
   transition(true);
-  game = new Round({ ...config, path: prefs.path === 'Shuffle' ? choosePath() : prefs.path });
+  game = new Round({ ...config, path: mode });
   paused = false;
   $('#roundInfo').innerHTML =
-    `<span>${nameOf(config)} <small> · ${config.language} · ${config.level} · ${prefs.motion ? game.config.path : 'Still'}</small></span><button id="pause" class="btn">${icon('pause')}Pause <kbd>Esc</kbd></button>`;
+    `<span>${nameOf(config)} <small> · ${config.language} · ${config.level} · ${game.config.path}</small></span><button id="pause" class="btn">${icon('pause')}Pause <kbd>Esc</kbd></button>`;
   $('#pause').onclick = pause;
   input.value = '';
   input.focus({ preventScroll: true });
   origin = performance.now();
 
-  guide();
   tick();
+  guide();
   ensureVisible();
 }
 function ensureVisible() {
@@ -326,7 +366,7 @@ window.visualViewport?.addEventListener('resize', () => {
   document.body.classList.toggle('compact', !!game && visibleHeight < 580);
   ensureVisible();
 });
-$('#start').onclick = start;
+$('#start').onclick = () => start();
 // A privacy dialog must not leave the round running in the background.
 $('privacy-settings').addEventListener(
   'click',
@@ -335,21 +375,63 @@ $('privacy-settings').addEventListener(
   },
   true,
 );
+const cues = {
+  Pulse: 'Correct keys refill the ring',
+  Volley: 'Clear all three in any order',
+  Relay: 'Type the center card first',
+};
+function drawStage() {
+  const stage = $('#stage');
+  const mode = game.mode;
+  if (!waveModes.includes(mode)) return;
+  const first = game.live[0];
+  const id = game.wave + '-' + game.waveLeft;
+  if (stage.dataset.id !== id) {
+    stage.dataset.id = id;
+    $('#arena').dataset.play = mode;
+    $('#release').hidden = mode !== 'Volley';
+    const next = game.relayQueue[0];
+    const pips = game.log.slice(-3).filter((item) => item.wave === game.wave);
+    stage.innerHTML = `<div class="cue">${icon(modes[mode][0])}<strong>${mode}</strong><span>${cues[mode]}</span></div>
+    ${
+      mode === 'Pulse'
+        ? `<div class="charge"><div></div></div>`
+        : `
+    <div class="pips">${[0, 1, 2].map((i) => `<i class="${pips[i]?.status || ''}"></i>`).join('')}</div>`
+    }
+    ${mode === 'Relay' ? `<div class="upcoming"><small>${next ? 'Up next' : 'Last in relay'}</small>${next ? `<code>${syntax(next.text)}</code>` : ''}</div>` : ''}`;
+  }
+  if (mode === 'Pulse')
+    stage.style.setProperty('--charge', (100 * (first.deadline - game.elapsed)) / first.life + '%');
+}
+$('#drops').onclick = (e) => {
+  const chip = e.target.closest('.falling');
+  if (!chip || !advance()) return;
+  const entry = game.live.find((item) => item.id === +chip.dataset.id);
+  if (!entry) return;
+  game.target = entry;
+  fx.click();
+  guide();
+  updateDrops();
+  if (prefs.motion) chip.animate([{ scale: '.94' }, { scale: '1.05' }, { scale: 1 }], 220);
+};
 function updateDrops() {
   const root = $('#drops');
   const viewport = String(root.clientWidth);
+  drawStage();
   for (const chip of [...root.children]) {
     if (!game.live.some((item) => item.id === +chip.dataset.id)) chip.remove();
   }
   for (const entry of game.live) {
     let chip = $('#drop' + entry.id);
-    const progress = (game.elapsed - entry.start) / entry.life;
+    const progress = 1 - (entry.deadline - game.elapsed) / entry.life;
     const active = entry === game.target;
     if (!chip) {
       chip = document.createElement('span');
       chip.dataset.id = entry.id;
       chip.id = 'drop' + entry.id;
-      chip.dataset.entry = entrance();
+      chip.dataset.entry =
+        { Pulse: 'pulse', Volley: 'fan', Relay: 'relay' }[game.mode] || entrance();
       root.append(chip);
     }
     const key = [active, entry.progress, prefs.syntax].join();
@@ -360,25 +442,45 @@ function updateDrops() {
           : syntax(entry.text);
       chip.dataset.key = key;
     }
-    const classes = 'chip falling' + (active ? ' active' : '') + (progress > 0.78 ? ' danger' : '');
+    const classes =
+      'chip falling' +
+      (game.mode === 'Portals' && prefs.motion ? ' portal' : '') +
+      (active ? ' active' : '') +
+      (progress > 0.78 ? ' danger' : '');
     if (chip.className !== classes) chip.className = classes;
-    const path = game.config.path;
+    const path = game.mode;
     const portals = path === 'Portals';
-    const x = [50, 23, 77, 41, 70, 29][entry.id % 6];
+    const special = waveModes.includes(path);
+    const x =
+      path === 'Volley'
+        ? [50, 26, 74][entry.slot]
+        : special
+          ? 50
+          : [50, 23, 77, 41, 70, 29][entry.id % 6];
     if (chip.dataset.viewport !== viewport) {
       chip.dataset.viewport = viewport;
       chip.style.setProperty('--chars', entry.text.length);
       chip.style.setProperty('--half', chip.offsetWidth / 2 + 5 + 'px');
       chip.style.setProperty('--x', x + '%');
+      chip.style.setProperty('--from', 50 - x + 'cqw');
     }
     const vertical = path === 'Rise' ? 1 - progress : progress;
-    chip.style.top =
-      prefs.motion && !portals ? 10 + vertical * 76 + '%' : 15 + entry.slot * 29 + '%';
+    const y =
+      path === 'Volley'
+        ? [30, 53, 76][entry.slot]
+        : path === 'Pulse'
+          ? 51
+          : path === 'Relay'
+            ? 44
+            : prefs.motion && !portals
+              ? 10 + vertical * 76
+              : 15 + entry.slot * 29;
+    chip.style.top = y + '%';
     chip.style.setProperty(
       '--dx',
       prefs.motion && path === 'Drift' ? 12 * Math.sin(2 * Math.PI * progress) + '%' : '0%',
     );
-    chip.classList.toggle('portal', portals && prefs.motion);
+
     chip.style.setProperty('--remaining', Math.round((1 - progress) * 100) + '%');
   }
 }
@@ -386,7 +488,9 @@ function guide() {
   const target = game.target;
   $('#guide').innerHTML = target
     ? `<b>${esc(target.text.slice(0, target.progress))}</b><span>${esc(target.text.slice(target.progress))}</span>`
-    : '<span>Type any snippet to lock on…</span>';
+    : game.live.length === 1
+      ? '<span>Type the code to begin…</span>'
+      : '<span>Type any snippet to lock on…</span>';
 }
 function feedback(message, good = false) {
   const el = $('#feedback');
@@ -424,6 +528,7 @@ function type(key) {
   const before = game.score;
   const activeChip = game.target && $('#drop' + game.target.id);
   const result = game.type(key);
+  if (result === 'hit' || result === 'cleared') fx.hit();
   if (result === 'error') {
     const target = game.target;
     const expected = target?.text[target.progress];
@@ -433,7 +538,7 @@ function type(key) {
       activeChip.animate([{ translate: '-4px' }, { translate: '4px' }, { translate: '0' }], 135);
     fx.wrong();
   } else if (result === 'cleared') {
-    feedback('+' + (game.score - before), true);
+    feedback((game.waveClears === 3 ? 'Trio! ' : '') + '+' + (game.score - before), true);
     fx.clear(activeChip, game.streak);
     if (prefs.motion) {
       $('#score').animate([{ scale: '1.18', color: '#ffcb59' }, { scale: '1' }], 250);
@@ -444,7 +549,6 @@ function type(key) {
     $('#cat').classList.add('jump');
     game.advance(game.elapsed);
   } else {
-    fx.hit();
     if (prefs.motion) {
       const el = $('#drop' + game.target.id);
       el?.animate([{ filter: 'brightness(1.28)' }, { filter: 'brightness(1)' }], 135);
@@ -486,6 +590,7 @@ document.addEventListener('keydown', (e) => {
       pause();
     } else if (e.key === 'Tab' && !e.shiftKey && e.target === input) {
       e.preventDefault();
+      fx.click();
       switchTarget();
     } else if (e.key.length === 1 && e.target === input && !e.isComposing) {
       e.preventDefault();
@@ -506,8 +611,10 @@ document.addEventListener('keydown', (e) => {
     e.key === 'Enter' &&
     !e.target.closest('button,input,select,a') &&
     !e.repeat
-  )
+  ) {
+    fx.click();
     start();
+  }
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && game && !paused) pause();
@@ -549,8 +656,9 @@ function pause() {
   );
   $('#resume').onclick = resume;
   $('#restart').onclick = () => {
+    const mode = game.config.path;
     stop();
-    start();
+    start(mode);
   };
   $('#quit').onclick = () => {
     stop();
@@ -562,8 +670,8 @@ function resume() {
   origin = performance.now() - game.elapsed * 1000;
   paused = false;
   input.focus({ preventScroll: true });
-  guide();
   tick();
+  guide();
 }
 function stop() {
   cancelAnimationFrame(frame);
@@ -575,7 +683,7 @@ function stop() {
 }
 function finish() {
   const result = game.result();
-  if (!prefs.motion) result.config.path = 'Still';
+  result.config.motion = prefs.motion;
   result.personalBest = result.score > record;
   stop();
   fx.finish();
@@ -602,9 +710,11 @@ $('#help').onclick = () => {
   modal(
     'How to play',
     `
-    <h3>1. Pick a round</h3><p>Choose a topic, language and duration, or drill one problem from Challenges. Each snippet lasts 16 seconds on Easy, 11 on Normal or 7 on Hard.</p>
+    <h3>1. Pick a round</h3><p>Choose a topic, language and duration, or drill one problem from Challenges. The base timer is 16 seconds on Easy, 11 on Normal or 7 on Hard.</p>
+    <h3>Choose a game mode</h3><p>Remix cycles through these three games. You can also play one mode at a time or try Rain, Drift, Rise and Portals with the base timer.</p>
+    <p><b>Pulse</b> starts at 65% of the base time. Each correct key restores 0.25 seconds up to the starting limit.</p><p><b>Volley</b> gives three snippets one shared timer at 160% of the base time. <b>Relay</b> queues three in order, each with 80% of the base time. Clear all three in either mode to earn 50 bonus points.</p>
     <h3>2. Catch the code</h3><p>Watch the bar under each snippet. Type any snippet’s first character to lock on. Match case, spaces and punctuation. Correct keys turn green. A wrong key counts immediately and leaves your place unchanged. Just type the right character next.</p>
-    <p>Use <kbd>Tab</kbd> or Switch to change targets without losing progress. Press <kbd>Esc</kbd> or Pause to take a break. With reduced motion, the bar under each snippet shows its remaining time.</p>
+    <p>When several snippets are live, tap one or use <kbd>Tab</kbd> or Switch to change targets without losing progress. Press <kbd>Esc</kbd> or Pause to take a break. With reduced motion, the bar under each snippet shows its remaining time.</p>
     <h3>3. Build a streak</h3><p>Clear a snippet for 10 points per character and 5 bonus points for each previous clear in your streak, up to 50 extra. Wrong keys and dropped snippets reset the streak. Code still in the air at the buzzer doesn’t count as missed.</p>
     <h3>4. Earn stars</h3><p>Open Challenges for the topic map. Clear one, three or all distinct snippets of a problem in one language to earn one, two or three stars. Each clear gives XP toward the next level.</p>
     <h3>5. Review your run</h3><p>WPM counts five correct characters as one word. Accuracy measures correct keys divided by all attempts. You’re practicing typing, so code is never executed.</p>
@@ -630,7 +740,7 @@ $('#settings').onclick = () => {
       .join('')}
     <label class="row option">Volume <input type="range" min="0" max="100" id="pref-volume" value="${prefs.volume}"></label>
     ${[
-      ['path', 'Movement', ['Shuffle', ...paths]],
+      ['path', 'Game mode', ['Remix', ...waveModes, ...paths]],
       ['world', 'Scene', ['Sunset', 'Moonlight', 'Jade', 'Arcade']],
       ['size', 'Code size', ['Compact', 'Regular', 'Large']],
     ]
@@ -639,7 +749,7 @@ $('#settings').onclick = () => {
           `<label class="row option">${title}<select id="pref-${key}">${opts.map((o) => `<option ${prefs[key] === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`,
       )
       .join('')}
-    <p>Shuffle picks a movement each round. Rain falls, Drift sways, Rise floats up and Portals appear in place. Movement changes apply next round. Turn motion off for stationary countdowns.</p>
+    <p>Remix rotates through Pulse, Volley and Relay. Mode changes apply next round. Turn motion off to keep targets still.</p>
     <button class="primary full" id="done">Done</button>`,
   );
   all('#dialog input,#dialog select').forEach(
@@ -1026,7 +1136,9 @@ function report(r) {
     .map((item) => item.firstKey - item.start);
   const previous = history
     .slice(history.indexOf(r) + 1)
-    .find((item) => describe(item.config) === describe(r.config));
+    .find(
+      (item) => item.config.path === r.config.path && describe(item.config) === describe(r.config),
+    );
   const compare = (a, b) =>
     a === b ? 'unchanged at ' + count(a) : (a > b ? '+' : '−') + Math.abs(a - b);
   const delta = previous
@@ -1071,12 +1183,13 @@ function report(r) {
     ${cleared.length > 1 ? `<div class="timingRow"><strong>Slowest</strong> <code>${esc(cleared.at(-1).text)}</code><b>${(cleared.at(-1).end - cleared.at(-1).start).toFixed(2)}s</b></div>` : ''}</article>
     ${topicRows(groups, true)}
     <h2>Snippet breakdown</h2><p>Times run from appearance to clear or drop. Snippets still falling at the end are marked “remaining” and carry no penalty.</p>
-    <div class="panel scroll"><table><thead><tr><th>Code</th><th>Challenge</th><th>Result</th><th>Keys</th><th>Errors</th><th>Time</th><th>Points</th></tr></thead><tbody>
-    ${r.log.map((item) => `<tr><td><code>${syntax(item.text)}</code></td><td><button class="link" data-drill="${item.slug}">${find(item.slug).title}</button></td><td class="${item.status}">${item.status}</td><td>${item.progress}/${item.text.length}</td><td>${item.errors}</td><td>${((item.end ?? duration) - item.start).toFixed(1)}s</td><td>${item.points}</td></tr>`).join('')}</tbody></table></div>`;
+    <div class="panel scroll"><table><thead><tr><th>Code</th><th>Mode</th><th>Challenge</th><th>Result</th><th>Keys</th><th>Errors</th><th>Time</th><th>Points</th></tr></thead><tbody>
+    ${r.log.map((item) => `<tr><td><code>${syntax(item.text)}</code></td><td>${item.mode || r.config.path || 'Rain'}</td><td><button class="link" data-drill="${item.slug}">${find(item.slug).title}</button></td><td class="${item.status}">${item.status}</td><td>${item.progress}/${item.text.length}</td><td>${item.errors}</td><td>${((item.end ?? duration) - item.start).toFixed(1)}s</td><td>${item.points}${item.bonus ? ' (incl. 50 bonus)' : ''}</td></tr>`).join('')}</tbody></table></div>`;
   attachPractice(language);
   $('#again').onclick = () => {
-    Object.assign(config, r.config);
-    start();
+    const { path, ...rest } = r.config;
+    Object.assign(config, rest);
+    start(Object.hasOwn(modes, path) ? path : prefs.path);
   };
   if (trouble) $('#retry').onclick = () => drill(trouble.slug, language);
   all('[data-drill]').forEach((b) => (b.onclick = () => drill(b.dataset.drill, language)));
