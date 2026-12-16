@@ -319,7 +319,7 @@ export const languages = ['Python', 'JavaScript', 'C++'];
 const ratings = [1, 2, 2, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 2, 2, 1, 1, 1, 2, 1, 2, 1, 2, 2];
 import { more } from './more.js';
 export const tiers = ['Beginner', 'Intermediate', 'Advanced'];
-export const challenges = rows
+const classics = rows
   .concat(more)
   .map(([topic, title, slug, task, example, insight, time, space, ...sets], i) => ({
     tier: tiers[(ratings[i] ?? sets[3]) - 1],
@@ -333,4 +333,45 @@ export const challenges = rows
     space,
     snippets: Object.fromEntries(languages.map((language, i) => [language, sets[i].split('|')])),
   }));
+
+import { bank } from './programs/bank.js';
+import { compileProgram } from './program.js';
+const originals = new Map(classics.map((c) => [c.slug, c]));
+export const challenges = Object.entries(bank).map(
+  ([slug, [id, topic, title, tier, tags, code]]) => {
+    const original = originals.get(slug);
+    const programs = {};
+    function program(language) {
+      return (programs[language] ??= compileProgram(code[languages.indexOf(language)]));
+    }
+    const snippets = {};
+    for (const lang of languages)
+      Object.defineProperty(snippets, lang, {
+        enumerable: true,
+        get: () => program(lang).tasks.map((t) => t.text),
+      });
+    return {
+      ...original,
+      id,
+      slug,
+      topic,
+      title: original?.title ?? title,
+      tier: original?.tier ?? tiers[tier],
+      tags,
+      program,
+      snippets,
+      legacy: original?.snippets,
+      task:
+        original?.task ??
+        'Build the ' +
+          (code[0]
+            .match(/def (\w+)\(/)?.[1]
+            ?.replace('__init__', code[0].match(/class (\w+)/)?.[1]) || 'reference') +
+          ' solution using ' +
+          tags.slice(0, 3).join(' · ') +
+          '.',
+    };
+  },
+);
 export const topics = [...new Set(challenges.map((c) => c.topic))];
+export const bySlug = new Map(challenges.map((c) => [c.slug, c]));

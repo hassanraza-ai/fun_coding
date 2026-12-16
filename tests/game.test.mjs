@@ -1,28 +1,49 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Round, accuracy, speed, pool, clock } from '../game.js';
-import { challenges, topics, languages } from '../challenges.js';
+import { plan, Round, accuracy, speed, pool, clock } from '../game.js';
+import { templates, timerPresets, validDuration } from '../program.js';
+import { bySlug, challenges, topics, languages } from '../challenges.js';
 
 const config = { language: 'Python', duration: 30, level: 'Normal', topic: '', slug: '' };
 function round() {
-  const game = new Round(config);
+  const game = new Round({ ...config, slug: 'two-sum' });
   game.advance(0);
   return game;
 }
 
-test('every drill has a varied playable pool in each language', () => {
+test('1,000 distinct problems have complete playable solutions in each language', () => {
   assert.equal(topics.length, 16);
-  assert.equal(new Set(challenges.map((c) => c.slug)).size, 100);
-  for (const language of languages)
-    for (const { slug } of challenges) {
-      const items = pool({ ...config, language, slug });
-      assert.ok(items.length >= 5);
-      assert.ok(new Set(items.map((s) => s.text[0])).size >= 3, slug);
-      for (const { text } of items) {
-        assert.match(text, /^[ -~]{2,29}$/);
+  assert.equal(bySlug.size, 1000);
+  assert.equal(new Set(challenges.map((c) => c.id)).size, 1000);
+  for (const language of languages) {
+    const distinct = new Set();
+    for (const c of challenges) {
+      const { lines, tasks } = c.program(language);
+      distinct.add(lines.map((l) => l.raw).join('\n'));
+      assert.ok(tasks.length >= 2, c.slug);
+      assert.deepEqual(
+        tasks,
+        lines.flatMap((l) => l.parts),
+      );
+      assert.equal(pool({ ...config, slug: c.slug, language }).length, tasks.length);
+      tasks.forEach(({ text, line, start, index }, i) => {
+        assert.equal(i, index);
+        assert.match(text, /^[ -~]{1,26}$/);
         assert.equal(text.trim(), text);
+        assert.equal(lines[line].raw.slice(start, start + text.length), text);
+      });
+      for (const { raw, parts } of lines) {
+        if (!parts.length) continue;
+        let offset = 0;
+        for (const part of parts) {
+          assert.equal(raw.slice(offset, part.start).trim(), '');
+          offset = part.start + part.text.length;
+        }
+        assert.equal(raw.slice(offset).trim(), '');
       }
     }
+    assert.equal(distinct.size, 1000);
+  }
 });
 
 test('wrong keys count once and do not advance, streak bonuses reset', () => {
@@ -141,8 +162,9 @@ test('each roadmap node is reachable and includes distinct problem drills', () =
     assert.equal(new Set(group.map(([a, b]) => b)).size, mapRows[i + 1].length);
   });
   for (const c of challenges) {
-    assert.ok(c.tier && c.task && c.example && c.insight);
-    for (const lines of Object.values(c.snippets)) assert.equal(new Set(lines).size, lines.length);
+    assert.ok(c.tier && c.task && c.topic);
+    if (c.legacy) assert.ok(c.example && c.insight);
+    else assert.ok(c.tags.length);
   }
 });
 test('all 26 clicks are unique non-silent samples and bags avoid immediate repeats', () => {
@@ -170,7 +192,7 @@ test('stars use distinct lines per language and total stats survive beyond 30 ro
     problem = challenges[0];
   const play = (text, language = 'Python') => {
     const game = new Round({ ...config, language, slug: problem.slug });
-    game.queue = game.options.filter((item) => item.text === text);
+    game.queue = game.program.tasks.filter((item) => item.text === text);
     game.advance(0);
     for (const key of text) game.type(key);
     game.advance(30);
@@ -223,6 +245,7 @@ test('partial progress, failed keys and timeouts count once per category', () =>
 
 function clearItem(game, index = 0) {
   const e = game.live[index];
+  game.target = e;
   for (const char of e.text.slice(e.progress)) game.type(char);
   assert.equal(e.status, 'cleared');
   game.advance(game.elapsed);
@@ -230,13 +253,13 @@ function clearItem(game, index = 0) {
 }
 
 test('Remix moves through waves, preserving bonuses, preview order and individual records', () => {
-  const g = new Round({ ...config, path: 'Remix' });
+  const g = new Round({ ...config, slug: 'two-sum', path: 'Remix' });
   g.advance(0);
   assert.equal(g.mode, 'Pulse');
   clearItem(g);
   assert.equal(g.mode, 'Volley');
   assert.equal(g.live.length, 3);
-  assert.equal(new Set(g.live.map((e) => e.text[0])).size, 3);
+  assert.equal(new Set(g.live.map((e) => e.index)).size, 3);
   assert.equal(new Set(g.live.map((e) => e.deadline)).size, 1);
   clearItem(g, 2);
   clearItem(g, 0);
@@ -249,7 +272,7 @@ test('Remix moves through waves, preserving bonuses, preview order and individua
   assert.equal(g.live[0].start, 1);
   clearItem(g);
   assert.equal(clearItem(g).bonus, 50);
-  assert.equal(g.mode, 'Pulse');
+  assert.equal(g.mode, 'Orbit');
   assert.equal(g.wave, 4);
   assert.equal(g.cleared, 7);
   assert.equal(
@@ -258,7 +281,7 @@ test('Remix moves through waves, preserving bonuses, preview order and individua
   );
 });
 test('Pulse refills a quarter second per hit and wrong keys never refill', () => {
-  const g = new Round({ ...config, path: 'Pulse' });
+  const g = new Round({ ...config, slug: 'two-sum', path: 'Pulse' });
   g.advance(0);
   const e = g.live[0],
     initial = e.deadline;
@@ -274,7 +297,7 @@ test('Pulse refills a quarter second per hit and wrong keys never refill', () =>
   assert.equal(g.wave, 2);
 });
 test('Volley expires together and a missed Relay card prevents the bonus', () => {
-  const g = new Round({ ...config, path: 'Remix', duration: 60 });
+  const g = new Round({ ...config, slug: 'two-sum', path: 'Remix', duration: 60 });
   g.advance(0);
   clearItem(g);
   g.advance(g.live[0].deadline);
@@ -284,5 +307,109 @@ test('Volley expires together and a missed Relay card prevents the bonus', () =>
   clearItem(g);
   assert.equal(clearItem(g).bonus, undefined);
   assert.equal(g.missed, 4);
-  assert.equal(g.mode, 'Pulse');
+  assert.equal(g.mode, 'Orbit');
+});
+test('custom clocks, presets and final partial intervals', () => {
+  for (const t of [9, 3601, 20.5, NaN, '30']) assert.equal(validDuration(t), false);
+  for (const duration of [...timerPresets.map((p) => p[1]), 10, 17, 121, 3599, 3600]) {
+    assert.ok(validDuration(duration));
+    const g = new Round({ ...config, duration });
+    g.advance(duration - 0.2);
+    g.type(g.live[0].text[0]);
+    assert.equal(g.intervals.at(-1).correct, 1);
+    assert.ok(g.intervals.length <= 24);
+    g.advance(duration + 0.1);
+    assert.equal(g.elapsed, duration);
+    assert.ok(g.finished);
+  }
+});
+test('Orbit refills on four clean keys, Shield saves a target and Surge doubles early clears', () => {
+  const make = (path) => {
+    const g = new Round({ ...config, slug: 'two-sum', path });
+    g.advance(0);
+    return g;
+  };
+  const orbit = make('Orbit'),
+    e = orbit.live[0],
+    initial = e.deadline;
+  orbit.advance(2);
+  orbit.type(e.text[0]);
+  orbit.type('~');
+  for (const k of e.text.slice(1, 4)) orbit.type(k);
+  assert.equal(e.deadline, initial);
+  orbit.type(e.text[4]);
+  assert.equal(e.deadline, initial + 1.5);
+  const shield = make('Shield');
+  const first = shield.live[0];
+  shield.type(first.text[0]);
+  shield.advance(first.deadline);
+  assert.equal(shield.shields, 0);
+  assert.equal(shield.missed, 0);
+  assert.equal(first.progress, 1);
+  clearItem(shield);
+  assert.equal(shield.shields, 1);
+  const surge = make('Surge');
+  const fast = clearItem(surge);
+  assert.equal(fast.points, 20 * fast.text.length);
+  surge.advance(surge.live[0].life * 0.55);
+  const slow = clearItem(surge);
+  assert.equal(slow.points, 10 * slow.text.length + 5);
+});
+test('roadmaps resume by language and random sessions do not repeat until exhausted', () => {
+  assert.equal(new Set(plan(config)).size, 1000);
+  for (const t of templates) {
+    const options = { ...config, route: t.id, path: 'Pulse' };
+    assert.deepEqual(plan(options), t.slugs);
+    assert.equal(new Set(t.slugs).size, t.slugs.length);
+    assert.ok(t.slugs.every((s) => bySlug.has(s)));
+    const g = new Round(options);
+    g.advance(0);
+    for (const task of g.program.tasks) clearItem(g);
+    assert.equal(g.files.length, 2);
+    assert.equal(g.current.slug, t.slugs[1]);
+    g.skip();
+    assert.equal(g.current.slug, t.slugs[2]);
+    g.advance(options.duration);
+    const profile = addRound(fresh(), g.result());
+    assert.deepEqual(profile.routes.Python[t.id], [t.slugs[0]]);
+    assert.equal(plan(options, profile.routes.Python[t.id])[0], t.slugs[1]);
+    assert.equal(profile.routes.JavaScript, undefined);
+  }
+});
+test('expired targets return and every mode advances after a complete file', () => {
+  for (const path of [
+    'Orbit',
+    'Pulse',
+    'Shield',
+    'Surge',
+    'Remix',
+    'Volley',
+    'Relay',
+    'Rain',
+    'Rise',
+    'Portals',
+    'Drift',
+  ]) {
+    const g = new Round({ ...config, path, duration: 120 }, ['two-sum', 'single-number']);
+    g.advance(0);
+    const size = g.program.tasks.length;
+    g.advance(g.live[0].deadline);
+    if (path === 'Shield') g.advance(g.live[0].deadline);
+    assert.ok(g.missed);
+    for (let i = 0; i < size; i++) clearItem(g, g.live.length - 1);
+    assert.equal(g.files[0].complete, true, path);
+    assert.equal(g.files[0].cleared, size);
+    assert.equal(g.current.slug, 'single-number');
+    assert.equal(
+      new Set(g.log.filter((e) => e.status === 'cleared').map((e) => e.index)).size,
+      size,
+    );
+  }
+});
+test('legacy progress remains separate from completed program positions', () => {
+  const c = challenges[0],
+    old = fresh();
+  old.problems[c.slug] = { lines: { Python: c.legacy.Python.map((_, i) => i) } };
+  assert.equal(stars(old, c), 3);
+  assert.equal(stars({ ...old, problems: { [c.slug]: { lines: { Python: [0, 1] } } } }, c), 1);
 });
