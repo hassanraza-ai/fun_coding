@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0c0d12" />
+    <meta
+      name="description"
+      content="Race the clock and type falling code from classic algorithms. Practice in Python, JavaScript and C++ and see your speed, accuracy and missed keys."
+    />
+    <title>CodeRush — Algorithm Typing Game</title>
+    <link rel="icon" href="./assets/mark.svg" />
+    <link rel="preload" href="./assets/sunset.png" as="image" media="(min-width:551px)" />
+    <link rel="preload" href="./assets/portrait.png" as="image" media="(max-width:550px)" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.js"></script>
+    <script defer src="./analytics-consent.js"></script>
+  </head>
+  <body data-clarity-mask="true">
+    <header>
+      <div class="wrap top">
+        <button class="brand" data-page="play" aria-label="CodeRush home">
+          <img src="assets/mark.svg" width="37" height="32" alt="" /><span>Code<b>Rush</b></span>
+        </button>
+        <nav aria-label="Main">
+          <button data-page="play"><i data-icon="gamepad-2"></i>Play</button>
+          <button data-page="challenges"><i data-icon="layers"></i>Challenges</button>
+          <button data-page="stats"><i data-icon="chart-column"></i>My stats</button>
+        </nav>
+        <div class="actions">
+          <button id="help" title="How to play" aria-label="How to play">
+            <i data-icon="circle-question-mark"></i><span>How to play</span>
+          </button>
+          <span class="divider"></span>
+          <button id="sound" aria-label="Sound"><i data-icon="volume-2"></i></button>
+          <button id="settings" title="Settings" aria-label="Settings">
+            <i data-icon="settings"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="play" aria-label="Typing arena">
+        <h1 class="sr">CodeRush typing arena</h1>
+        <div class="controls">
+          <div id="selectors"></div>
+          <div id="duration" role="group" aria-label="Round length"></div>
+          <div id="roundInfo" hidden></div>
+        </div>
+        <div class="game">
+          <div id="hud">
+            <div id="clock">
+              <i data-icon="timer"></i>
+              <div>Time left<strong id="time">01:00</strong></div>
+            </div>
+            <div>
+              <i data-icon="trophy"></i>
+              <div>Score<strong id="score">0</strong></div>
+            </div>
+            <div>
+              <i data-icon="flame"></i>
+              <div>Streak<strong id="streak">0</strong></div>
+            </div>
+            <div>
+              <i data-icon="target"></i>
+              <div>Accuracy<strong id="accuracy">100%</strong></div>
+            </div>
+            <div>
+              <i data-icon="gauge"></i>
+              <div>WPM<strong id="speed">0</strong></div>
+            </div>
+          </div>
+          <div id="arena">
+            <div id="particles" aria-hidden="true"></div>
+            <div id="drops"></div>
+            <img id="cat" src="assets/runner.svg" alt="" />
+            <div id="launch">
+              <button class="primary" id="start"><i data-icon="play"></i>Start game</button>
+              <div>
+                or press <kbd>Enter <span>↵</span></kbd>
+              </div>
+            </div>
+            <div id="feedback" role="status"></div>
+          </div>
+          <div id="rest">
+            <span
+              ><i data-icon="keyboard"></i>Type the falling code before it hits the ground.</span
+            >
+            <span><i data-icon="trophy"></i>Best score <b id="record">0</b></span>
+          </div>
+          <div id="typing" hidden>
+            <i data-icon="keyboard"></i>
+            <div id="guide"></div>
+            <input
+              id="input"
+              type="text"
+              aria-label="Type falling code"
+              data-clarity-mask="true"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+            />
+            <button id="release" title="Release target (Tab)" aria-label="Release target">
+              Switch <kbd>Tab</kbd>
+            </button>
+          </div>
+        </div>
+      </section>
+      <section id="other" hidden></section>
+      <noscript>Enable JavaScript to play CodeRush.</noscript>
+    </main>
+    <footer class="wrap">
+      <span
+        >CodeRush <span class="dot">·</span> Built by
+        <a href="https://github.com/hassanraza-ai" target="_blank" rel="noopener noreferrer"
+          >Hassan Raza</a
+        ></span
+      >
+      <privacy-settings></privacy-settings>
+      <a
+        href="https://github.com/hassanraza-ai/fun_coding"
+        target="_blank"
+        rel="noopener noreferrer"
+        ><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+          <path
+            d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.82-.26.82-.58v-2.23c-3.34.73-4.04-1.42-4.04-1.42-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.09-.73.09-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.49.99.11-.78.42-1.31.76-1.61-2.66-.31-5.46-1.34-5.46-5.94 0-1.31.47-2.39 1.24-3.23-.12-.3-.53-1.52.12-3.18 0 0 1.01-.33 3.3 1.23a11.4 11.4 0 0 1 6 0c2.29-1.56 3.3-1.23 3.3-1.23.65 1.66.24 2.88.12 3.18.77.84 1.24 1.92 1.24 3.23 0 4.61-2.81 5.63-5.48 5.93.43.37.82 1.11.82 2.24v3.29c0 .32.22.7.83.58A12 12 0 0 0 12 .5"
+          /></svg
+        >GitHub</a
+      >
+    </footer>
+    <dialog id="dialog" aria-labelledby="modalTitle"></dialog>
+    <script>
+      for (const item of document.querySelectorAll('[data-icon]')) {
+        item.outerHTML =
+          '<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#i-' +
+          item.dataset.icon +
+          '"/></svg>';
+      }
+    </script>
+  </body>
+</html>
