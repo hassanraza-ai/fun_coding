@@ -1,5 +1,5 @@
 import { scene, worlds } from './worlds.js';
-import { effects, paths, entrance } from './effects.js';
+import { effects, paths, entrance, packs } from './effects.js';
 import {
   fresh,
   addRound,
@@ -15,7 +15,7 @@ import {
   level,
 } from './progress.js';
 import { template, templates, timerPresets, validDuration } from './program.js';
-import { challenges, topics, languages, tiers, bySlug } from './challenges.js';
+import { challenges, catalog, topics, languages, tiers, bySlug } from './challenges.js';
 import { drawArcade, tileText, showcase } from './arcade.js';
 import {
   dayNumber,
@@ -104,12 +104,13 @@ if (
   !Object.hasOwn(levels, config.level) ||
   !validDuration(config.duration) ||
   (config.route && !template(config.route)) ||
-  (config.slug && !find(config.slug)) ||
+  (config.slug && !find(config.slug)?.available.includes(config.language)) ||
   (config.topic && !topics.includes(config.topic))
 )
   Object.assign(config, defaults);
 const prefs = {
   sound: true,
+  soundPack: 'rain',
   motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   syntax: true,
   keys: true,
@@ -153,6 +154,7 @@ const modes = {
 };
 if (!Object.hasOwn(modes, prefs.path)) prefs.path = 'Remix';
 const fx = effects(prefs);
+const packName = () => packs.find(([id]) => id === prefs.soundPack)[1];
 let history = read('rounds', []);
 let record = read('record', 0);
 let profile = read('progress', null) ?? history.reduce(addRound, fresh());
@@ -218,6 +220,7 @@ function preferences() {
   if ($('#chooseWorld span')) $('#chooseWorld span').textContent = prefs.world;
   document.body.dataset.size = prefs.size;
   document.body.classList.toggle('still', !prefs.motion);
+  $('#keySounds').title = 'Click sound · ' + packName();
   const b = $('#sound');
   b.innerHTML = icon(prefs.sound ? 'volume-2' : 'volume-x');
   b.title = prefs.sound ? 'Mute sound' : 'Enable sound';
@@ -235,11 +238,11 @@ function syntax(code) {
   if (!prefs.syntax) return esc(code);
   return code
     .split(
-      /(\b(?:if|for|def|return|in|else|while|let|const|of|int|new|auto|true|false|True|False|None|not|function|char)\b|\b\w+(?=\()|\b\d+\b|[()[\]{}])/g,
+      /(\b(?:if|for|def|return|in|else|while|let|const|of|int|public|static|private|class|double|void|bool|import|var|fn|impl|pub|mut|func|struct|use|package|foreach|echo|new|auto|true|false|True|False|None|not|function|char)\b|\b\w+(?=\()|\b\d+\b|[()[\]{}])/g,
     )
     .map((token, i) =>
       i % 2
-        ? `<span class="${/^[()[\]{}]/.test(token) ? 'yellow' : /^\d/.test(token) ? 'peach' : /^(if|for|def|return|in|else|while|let|const|of|int|new|auto|true|false|True|False|None|not|function|char)$/.test(token) ? 'purple' : 'cyan'}">${esc(token)}</span>`
+        ? `<span class="${/^[()[\]{}]/.test(token) ? 'yellow' : /^\d/.test(token) ? 'peach' : /^(if|for|def|return|in|else|while|let|const|of|int|public|static|private|class|double|void|bool|import|var|fn|impl|pub|mut|func|struct|use|package|foreach|echo|new|auto|true|false|True|False|None|not|function|char)$/.test(token) ? 'purple' : 'cyan'}">${esc(token)}</span>`
         : esc(token),
     )
     .join('');
@@ -340,7 +343,18 @@ function timerOptions() {
     if (e.submitter?.value === 'play') start();
   };
 }
-const extension = { Python: 'py', JavaScript: 'js', 'C++': 'cpp' };
+const extension = {
+  Python: 'py',
+  JavaScript: 'js',
+  'C++': 'cpp',
+  TypeScript: 'ts',
+  Java: 'java',
+  'C#': 'cs',
+  C: 'c',
+  Rust: 'rs',
+  PHP: 'php',
+  Go: 'go',
+};
 function fileHTML(file, fileIndex, lang, log) {
   const program = find(file.slug).program(lang);
   const missed = new Set(
@@ -380,7 +394,7 @@ function reviewFiles(files, lang, log, index = files.length - 1) {
  <button class="link" id="jumpMiss" hidden>Next missed block ↓</button>
  <div id="fileView" class="source" data-clarity-mask="true"></div>
  <p>Underlined red code marked × was auto-filled after a miss and earned zero points. Dots mark unfinished code. Indentation and structural braces are automatic. These are reference solutions for a coding judge.</p>
- <a class="link" href="https://github.com/hassanraza-ai/fun_coding/tree/main/programs" target="_blank" rel="noopener noreferrer">Solution credits &amp; MIT licenses</a>
+ <a class="link" href="https://github.com/hassanraza-ai/fun_coding/tree/main/programs" target="_blank" rel="noopener noreferrer">Solution credits &amp; licenses</a>
  <button class="primary full" id="backFromFiles">${game ? 'Resume' : 'Close'}</button>`,
   );
   dialog.classList.add('review');
@@ -492,6 +506,28 @@ function skipProgram() {
   input.focus({ preventScroll: true });
   feedback('Skipped');
 }
+function selectLanguage(language) {
+  config.language = language;
+  if (config.slug && !find(config.slug).available.includes(language)) {
+    const c = find(config.slug);
+    config.topic = c.topic;
+    config.slug = '';
+    if (page === 'play') {
+      modal(
+        'Switched to ' + c.topic,
+        '<p>' +
+          esc(c.title) +
+          ' is unavailable in ' +
+          language +
+          '. Practice other ' +
+          c.topic +
+          ' problems or choose a different language.</p><button id="continueTopic" class="primary full">Continue</button>',
+      );
+      $('#continueTopic').onclick = dismiss;
+    }
+  }
+  save('config', config);
+}
 function controls() {
   sessionBar();
   save('config', config);
@@ -508,7 +544,7 @@ function controls() {
             : `<span class="bars ${label}"><i></i><i></i><i></i></span>`;
       return `<div class="dropdown">
       <button class="select" title="${label}" aria-expanded="false" aria-controls="menu-${key}" aria-label="${key} · ${label}">${sign}<span>${label}</span>${icon('chevron-down')}</button>
-      <div class="menu" id="menu-${key}" hidden>${options.map((value) => `<button data-setting="${key}" data-value="${value}" aria-pressed="${value === label}">${value}${value === label ? icon('check') : ''}</button>`).join('')}</div></div>`;
+      <div class="menu" id="menu-${key}" hidden>${options.map((value) => `<button data-setting="${key}" data-value="${value}" aria-pressed="${value === label}">${value}${key === 'language' ? '<small>' + count(catalog[value].length) + '</small>' : ''}${value === label ? icon('check') : ''}</button>`).join('')}</div></div>`;
     })
     .join('');
   $('#duration').innerHTML =
@@ -545,7 +581,8 @@ document.addEventListener('click', (e) => {
   if (dest) return navigate(dest);
   if (game) return;
   if (setting) {
-    config[setting] = value === 'All topics' ? '' : value;
+    if (setting === 'language') selectLanguage(value);
+    else config[setting] = value === 'All topics' ? '' : value;
     if (setting === 'topic') {
       config.slug = '';
       config.route = '';
@@ -617,6 +654,13 @@ function preview() {
     Python: ['for i in range(n):', 'stack.pop()', 'return mid', 'if x in seen:', 'left += 1'],
     JavaScript: ['let i = 0;', 'stack.pop()', 'return mid;', 'if (x !== 0)', 'left++;'],
     'C++': ['int i = 0;', 'st.pop();', 'return mid;', 'if (x != 0)', '++left;'],
+    C: ['int i = 0;', 'free(arr);', 'return mid;', 'if (x != 0)', '++left;'],
+    Java: ['int i = 0;', 'stack.pop();', 'return mid;', 'if (x != 0)', 'left++;'],
+    TypeScript: ['let i: number = 0;', 'stack.pop();', 'return mid;', 'if (x !== 0)', 'left++;'],
+    'C#': ['var i = 0;', 'stack.Pop();', 'return mid;', 'if (x != 0)', 'left++;'],
+    PHP: ['$i = 0;', 'count($nums);', 'return $mid;', 'if ($x != 0)', '$left++;'],
+    Rust: ['let i = 0;', 'stack.pop();', 'return mid;', 'if x != 0 {', 'left += 1;'],
+    Go: ['i := 0', 'len(nums)', 'return mid', 'if x != 0 {', 'left++'],
   };
   const items = choices.length
     ? [3, 1, 2, 4, 0].map((i) => choices[i % choices.length])
@@ -828,7 +872,7 @@ function updateDrops() {
     const key = [active, entry.progress, hidden, prefs.syntax].join();
     if (chip.dataset.key !== key) {
       chip.innerHTML = entry.tiles
-        ? esc(tileText(entry))
+        ? tileText(entry, esc)
         : hidden
           ? '<b>' +
             esc(entry.text.slice(0, entry.progress)) +
@@ -858,6 +902,7 @@ function updateDrops() {
     if (chip.dataset.viewport !== viewport) {
       chip.dataset.viewport = viewport;
       chip.style.setProperty('--chars', entry.text.length);
+      chip.toggleAttribute('data-long', entry.text.length > 30);
       chip.style.setProperty('--half', chip.offsetWidth / 2 + 5 + 'px');
       chip.style.setProperty('--x', x + '%');
       chip.style.setProperty('--from', 50 - x + 'cqw');
@@ -883,7 +928,11 @@ function updateDrops() {
   }
 }
 function guide() {
-  const target = game.target;
+  const target = game.target || (game.mode === 'Mosaic' ? game.live[0] : null);
+  $('#guide').style.setProperty(
+    '--letters',
+    target?.tiles?.[target.tile].text.length || target?.text.length || 1,
+  );
   if (target?.tiles) {
     const t = target.tiles[target.tile];
     $('#guide').innerHTML =
@@ -1166,7 +1215,59 @@ $('#help').onclick = () => {
   );
   $('#gotIt').onclick = dismiss;
 };
-$('#settings').onclick = () => {
+function soundPicker(fromSettings = false) {
+  if (game && !paused) pause();
+  modal(
+    'Click sounds',
+    `<p>Choose a sound for buttons and correct keys. Each set shuffles 26 clicks. Mistakes still bleep.</p>
+  <div class="packList">${packs
+    .map(
+      ([id, title, detail]) => `
+    <div class="soundChoice">
+     <button data-pack="${id}" aria-pressed="${id === prefs.soundPack}"><span class="radioMark">${icon('check')}</span><span>${title}<small>${detail}</small></span></button>
+     <button data-listen="${id}" title="Preview ${title}" aria-label="Preview ${title}">${icon('play')}</button>
+    </div>`,
+    )
+    .join('')}</div>
+    <label class="row option">Volume <input type="range" min="0" max="100" id="keyVolume" value="${prefs.volume}"></label>
+    <button id="enableAudio" class="btn full">Enable sound to preview</button>
+    <button id="soundDone" class="primary full">${fromSettings ? 'Back to settings' : 'Done'}</button>`,
+  );
+  const sync = () => {
+    preferences();
+    const muted = !prefs.sound || !prefs.volume;
+    $('#enableAudio').hidden = !muted;
+    all('[data-listen]').forEach((b) => (b.disabled = muted));
+    all('[data-pack]').forEach((b) =>
+      b.setAttribute('aria-pressed', b.dataset.pack === prefs.soundPack),
+    );
+  };
+  all('[data-pack]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        prefs.soundPack = b.dataset.pack;
+        sync();
+        fx.preview(prefs.soundPack);
+      }),
+  );
+  all('[data-listen]').forEach((b) => (b.onclick = () => fx.preview(b.dataset.listen)));
+  $('#enableAudio').onclick = () => {
+    prefs.sound = true;
+    prefs.volume ||= 55;
+    $('#keyVolume').value = prefs.volume;
+    sync();
+    fx.preview(prefs.soundPack);
+  };
+  $('#keyVolume').oninput = (e) => {
+    prefs.volume = Number(e.target.value);
+    sync();
+  };
+  $('#keyVolume').onchange = fx.click;
+  $('#soundDone').onclick = fromSettings ? settings : dismiss;
+  sync();
+}
+$('#keySounds').onclick = () => soundPicker();
+function settings() {
   if (game) pause();
   modal(
     'Settings',
@@ -1182,6 +1283,7 @@ $('#settings').onclick = () => {
     <label class="row option">${name}<input type="checkbox" role="switch" id="pref-${key}" ${prefs[key] ? 'checked' : ''}></label>`,
       )
       .join('')}
+    <button class="row option full" id="chooseSound">${icon('headphones')}Click sound <span>${packName()} ${icon('chevron-right')}</span></button>
     <label class="row option">Volume <input type="range" min="0" max="100" id="pref-volume" value="${prefs.volume}"></label>
     ${[
       ['path', 'Game mode', ['Remix', ...waveModes, ...paths]],
@@ -1207,8 +1309,10 @@ $('#settings').onclick = () => {
         preview();
       }),
   );
+  $('#chooseSound').onclick = () => soundPicker(true);
   $('#done').onclick = dismiss;
-};
+}
+$('#settings').onclick = settings;
 let tierFilter = '',
   view = 'map',
   progressFilter = '';
@@ -1253,7 +1357,7 @@ function road() {
        .map((t) => {
          const info = summaryOf(
            profile,
-           challenges.filter((c) => c.topic === t),
+           catalog[config.language].filter((c) => c.topic === t),
          );
          return `<button class="node ${info.mastered === info.size ? 'complete' : ''}" data-topic="${t}">
    <span>${topicIcon(t)}${t}</span>
@@ -1284,7 +1388,7 @@ function library() {
     <button class="btn" id="mapSessions">${icon('route')} Play a timed roadmap ${icon('chevron-right')}</button>
     <details class="scoring"><summary>How do stars and XP work?</summary><p>Clear one snippet to get a star. Clear three different snippets for two stars, then every snippet in one language for three. Your best language sets each problem’s stars. Earn 5 XP per clear, 5 more if it was error-free and 15 extra for each new snippet in that language. Each level takes 250 XP.</p></details>
     <div class="filters">
-    <div class="toggle"><button id="mapView">${icon('map')} Map</button><button id="listView">${icon('grid-2x2')} All 1,000</button></div>
+    <div class="toggle"><button id="mapView">${icon('map')} Map</button><button id="listView">${icon('grid-2x2')} All <span id="catalogSize"></span></button></div>
     <input type="search" id="search" aria-label="Search challenges" placeholder="Search problems…" value="${esc(query)}">
     <select aria-label="Topic" id="filter"><option value="">All topics</option>${topicsOnMap.map((t) => `<option ${t === libraryFilter ? 'selected' : ''}>${t}</option>`).join('')}</select>
     <select aria-label="Problem difficulty" id="tier"><option value="">All difficulties</option>${tiers.map((t) => `<option ${tierFilter === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
@@ -1317,8 +1421,7 @@ function library() {
     cards();
   };
   $('#language').onchange = (e) => {
-    config.language = e.target.value;
-    save('config', config);
+    selectLanguage(e.target.value);
     cards();
   };
   $('#search').oninput = (e) => {
@@ -1329,6 +1432,7 @@ function library() {
   cards();
 }
 function cards() {
+  $('#catalogSize').textContent = count(catalog[config.language].length);
   const map = view === 'map';
   $('#mapView').setAttribute('aria-pressed', map);
   $('#listView').setAttribute('aria-pressed', !map);
@@ -1345,7 +1449,7 @@ function cards() {
     );
     return;
   }
-  const list = challenges
+  const list = catalog[config.language]
     .filter((c) => {
       const n = stars(profile, c);
       const status = n === 3 ? 'Mastered' : n ? 'In progress' : 'New';
@@ -1374,12 +1478,28 @@ function cards() {
   all('[data-challenge]').forEach((b) => (b.onclick = () => details(find(b.dataset.challenge))));
 }
 function drill(slug, language = config.language) {
+  if (!find(slug).available.includes(language)) return details(find(slug));
   Object.assign(config, { slug, topic: '', route: '', language });
   dialog.close();
   navigate('play');
   $('#start').focus({ preventScroll: true });
 }
 function details(c) {
+  if (!c.available.includes(config.language)) {
+    modal(
+      c.title,
+      `<p>Choose a language for this problem. It’s unavailable in ${config.language}.</p><div class="availableLanguages">${c.available.map((l) => `<button class="btn" data-lang="${l}">${l}</button>`).join('')}</div>`,
+    );
+    all('[data-lang]').forEach(
+      (button) =>
+        (button.onclick = () => {
+          selectLanguage(button.dataset.lang);
+          if (page === 'train') training();
+          details(c);
+        }),
+    );
+    return;
+  }
   const lines = profile.problems[c.slug]?.parts?.[config.language] || [];
   modal(
     c.title,
@@ -1835,6 +1955,7 @@ function goalForm() {
 function training() {
   const today = dayNumber(),
     lang = config.language;
+  const playable = bookmarks.filter((s) => find(s).available.includes(lang));
   const { days, seconds, streak } = activity(profile);
   const deck = reviews(profile, lang),
     due = deck.filter((x) => x.due <= today);
@@ -1876,14 +1997,13 @@ function training() {
  <article class="panel keyPanel"><div class="row"><h2>Key accuracy</h2>${action('keyDrill', 'Train weak keys', !weak.length)}</div>
  <p>${weak.length ? 'Most errors on ' + weak.map((k) => '<kbd>' + esc(keyName(k)) + '</kbd>').join(' ') + '. Select a key for a focused drill.' : 'Type a timed round to see accuracy for each character. Select any key below to train it.'}</p>
  <div class="keyGrid">${keys.map((k, i) => `<button data-key-index="${i}" class="${k.accuracy >= 95 ? 'steady' : k.accuracy >= 80 ? 'mid' : 'weak'}" title="${k.good} correct · ${k.bad} errors"><b>${esc(keyName(k.key))}</b><small>${k.accuracy}%</small></button>`).join('') || '<small>No recorded keys for this language yet.</small>'}</div></article>
- <article class="panel shelf"><div class="row"><h2>Saved problems · ${bookmarks.length}</h2>${action('playSaved', 'Play saved', !bookmarks.length)}</div>
- <p>Save a problem from Challenges. Play your collection in shuffled order with your current timer and game mode.</p>
- <div class="savedList">${bookmarks.map((s) => `<div class="row"><button data-open="${s}">${find(s).title}</button><button data-unsave="${s}" aria-label="Remove ${find(s).title}">${icon('x')}</button></div>`).join('')}</div>
+ <article class="panel shelf"><div class="row"><h2>Saved problems · ${bookmarks.length}</h2>${action('playSaved', 'Play saved', !playable.length)}</div>
+ <p>${bookmarks.length ? playable.length + ' of ' + bookmarks.length + ' available in ' + lang + '.' : 'Save a problem from Challenges.'} Play in shuffled order with your current timer and game mode.</p>
+ <div class="savedList">${bookmarks.map((s) => `<div class="row"><button data-open="${s}">${find(s).title}${playable.includes(s) ? '' : ' · Change language'}</button><button data-unsave="${s}" aria-label="Remove ${find(s).title}">${icon('x')}</button></div>`).join('')}</div>
  ${!bookmarks.length ? '<button data-page="challenges" class="link">Browse challenges →</button>' : ''}</article>
  <h2 class="subhead">Achievements · ${badges.filter((b) => b[2] >= b[3]).length}/${badges.length}</h2><div class="training blocks badges">${badges.map(([title, hint, n, goal, mark]) => `<article class="panel ${n >= goal ? 'unlocked' : ''}"><h3>${icon(mark)}${title}</h3><p>${hint} · ${n >= goal ? 'Earned' : n + '/' + goal}</p>${meter(Math.min(n, goal), goal)}</article>`).join('')}</div>`;
   $('#trainLanguage').onchange = (e) => {
-    config.language = e.target.value;
-    save('config', config);
+    selectLanguage(e.target.value);
     training();
   };
   $('#todayPlay').onclick = playDaily;
@@ -1909,7 +2029,7 @@ function training() {
       }),
   );
   $('#playSaved').onclick = () =>
-    start(prefs.path, undefined, { playlist: [...bookmarks], topic: '', route: '', slug: '' });
+    start(prefs.path, undefined, { playlist: playable, topic: '', route: '', slug: '' });
 }
 
 navigate('play');

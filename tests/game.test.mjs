@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plan, Round, accuracy, speed, pool, clock } from '../game.js';
-import { templates, timerPresets, validDuration } from '../program.js';
-import { bySlug, challenges, topics, languages } from '../challenges.js';
+import { templates, timerPresets, validDuration, mosaicPieces } from '../program.js';
+import { bySlug, challenges, topics, languages, catalog } from '../challenges.js';
 
 const config = { language: 'Python', duration: 30, level: 'Normal', topic: '', slug: '' };
 function round() {
@@ -11,13 +11,36 @@ function round() {
   return game;
 }
 
-test('1,000 distinct problems have complete playable solutions in each language', () => {
+test('ten languages cover all topics and roadmaps with distinct, playable programs', () => {
   assert.equal(topics.length, 16);
+  assert.deepEqual(languages, [
+    'Python',
+    'JavaScript',
+    'C++',
+    'TypeScript',
+    'Java',
+    'C#',
+    'C',
+    'Rust',
+    'PHP',
+    'Go',
+  ]);
+  assert.deepEqual(
+    languages.map((l) => catalog[l].length),
+    [1000, 1000, 1000, 1000, 1000, 541, 487, 888, 162, 985],
+  );
   assert.equal(bySlug.size, 1000);
   assert.equal(new Set(challenges.map((c) => c.id)).size, 1000);
   for (const language of languages) {
     const distinct = new Set();
-    for (const c of challenges) {
+    const list = catalog[language];
+    assert.deepEqual(new Set(list.map((c) => c.topic)), new Set(topics));
+    for (const { id, slugs } of templates) {
+      assert.deepEqual(plan({ language, route: id }), slugs);
+      for (const slug of slugs) assert.ok(bySlug.get(slug).program(language));
+    }
+    assert.equal(plan({ language }).length, list.length);
+    for (const c of list) {
       const { lines, tasks } = c.program(language);
       distinct.add(lines.map((l) => l.raw).join('\n'));
       assert.ok(tasks.length >= 2, c.slug);
@@ -28,7 +51,18 @@ test('1,000 distinct problems have complete playable solutions in each language'
       assert.equal(pool({ ...config, slug: c.slug, language }).length, tasks.length);
       tasks.forEach(({ text, line, start, index }, i) => {
         assert.equal(i, index);
-        assert.match(text, /^[ -~]{1,26}$/);
+        assert.match(text, /^[ -~]+$/);
+        if (text.length > 48) assert.match(text, /^[\w$]+$/);
+        const tiles = mosaicPieces(text);
+        assert.equal(tiles.join(''), text);
+        assert.ok(tiles.length >= 1 && tiles.length <= 3);
+        const raw = lines[line].raw;
+        let boundary = start;
+        for (const part of tiles) {
+          assert.ok(part.length);
+          assert.ok(!(/[\w$]/.test(raw[boundary - 1] || '') && /[\w$]/.test(raw[boundary])), text);
+          boundary += part.length;
+        }
         assert.equal(text.trim(), text);
         assert.equal(lines[line].raw.slice(start, start + text.length), text);
       });
@@ -42,7 +76,7 @@ test('1,000 distinct problems have complete playable solutions in each language'
         assert.equal(raw.slice(offset).trim(), '');
       }
     }
-    assert.equal(distinct.size, 1000);
+    assert.equal(distinct.size, list.length);
   }
 });
 
@@ -543,4 +577,31 @@ test('heat map, focused drills, daily achievements and local streak are derived 
   assert.equal(activity(profile, today).streak, 2);
   assert.equal(activity(profile, today + 2).streak, 0);
   assert.equal(activity(profile, today + 2).best, 2);
+});
+
+test('existing source lines retain stable progress indexes across formerly broken identifiers', () => {
+  const program = bySlug.get('contains-duplicate-ii').program('Python');
+  assert.deepEqual(
+    program.lines[1].parts.map((t) => t.index),
+    [0, 1, 2],
+  );
+  assert.equal(program.lines[2].parts[0].index, 3);
+  assert.ok(program.tasks.some((t) => t.text.includes('containsNearbyDuplicate')));
+});
+test('Mosaic keeps identifiers and keywords whole', () => {
+  assert.deepEqual(mosaicPieces('return mid'), ['return ', 'mid']);
+  assert.deepEqual(mosaicPieces('current_index'), ['current_index']);
+  assert.deepEqual(mosaicPieces('return $result;'), ['return ', '$result;']);
+  assert.deepEqual(mosaicPieces('stack.pop()'), ['stack.', 'pop()']);
+});
+test('each recorded keyboard has 26 different audible clicks', () => {
+  const pcm = readFileSync(new URL('../assets/switches.wav', import.meta.url)).subarray(44);
+  assert.equal(pcm.length, 6 * 26 * 2400 * 2);
+  const unique = new Set();
+  for (let i = 0; i < 6 * 26; i++) {
+    const clip = pcm.subarray(i * 4800, i * 4800 + 4320);
+    assert.ok(clip.some((v) => v));
+    unique.add(createHash('sha256').update(clip).digest('hex'));
+  }
+  assert.equal(unique.size, 6 * 26);
 });

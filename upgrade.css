@@ -1007,3 +1007,123 @@ body:not(.still) button:active {
     gap: 1px;
   }
 }
+
+/* Keep the count visible for each language, including smaller collections. */
+#menu-language {
+  min-width: 205px;
+}
+#menu-language small {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+#menu-language .icon {
+  margin-left: 0;
+}
+.availableLanguages {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#chooseSound {
+  margin: 0;
+  justify-content: flex-start;
+}
+#chooseSound span {
+  margin-left: auto;
+  color: var(--hot);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#chooseSound .icon {
+  width: 17px;
+}
+.packList {
+  display: grid;
+  gap: 6px;
+}
+.soundChoice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.soundChoice:has([aria-pressed='true']) {
+  border-color: var(--hot);
+  background: color-mix(in srgb, var(--hot) 9%, transparent);
+}
+.soundChoice [data-pack] {
+  flex: 1;
+  padding: 9px 6px 9px 13px;
+  gap: 12px;
+  font-size: 15px;
+  text-align: left;
+  justify-content: start;
+  font-weight: 650;
+}
+.soundChoice small {
+  display: block;
+  font-size: 12px;
+  font-weight: 450;
+  margin-top: 3px;
+}
+.radioMark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 19px;
+  height: 19px;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+}
+.radioMark .icon {
+  width: 13px;
+  height: 13px;
+  visibility: hidden;
+}
+[aria-pressed='true'] .radioMark {
+  background: var(--hot);
+  border-color: var(--hot);
+}
+[aria-pressed='true'] .radioMark .icon {
+  visibility: visible;
+  stroke: #130e14;
+  stroke-width: 3;
+}
+.soundChoice [data-listen] {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+}
+[data-listen] .icon {
+  width: 16px;
+}
+[data-listen]:disabled {
+  opacity: 0.4;
+}
+.soundChoice [data-listen]:enabled:hover,
+.soundChoice [data-pack]:hover {
+  color: var(--hot);
+}
+#keyVolume {
+  width: 58%;
+}
+#soundDone {
+  margin-top: 12px;
+}
+@media (max-width: 390px) {
+  dialog:has(.packList) {
+    padding: 16px;
+  }
+  .soundChoice [data-pack] {
+    font-size: 14px;
+    gap: 8px;
+    padding: 9px 3px 9px 8px;
+  }
+  .soundChoice small {
+    font-size: 11px;
+  }
+}

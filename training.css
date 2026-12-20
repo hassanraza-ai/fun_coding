@@ -418,3 +418,7 @@ h2.subhead {
   outline: 2px solid #ffbe78;
   outline-offset: 2px;
 }
+.studyBox #exercise {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

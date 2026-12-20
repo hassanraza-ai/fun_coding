@@ -1,3 +1,4 @@
+import { mosaicPieces } from './program.js';
 import { memoryHidden, bossDamage, raceTime } from './game.js';
 const vehicle = `<svg viewBox="0 0 72 32" fill="currentColor"><path d="M4 13h15L29 3h19l13 12 8 2v9H4z"/><path fill="#14253a" d="M24 13l8-8h6v8zm18 0V5h5l9 8z"/><path fill="#ffdb76" d="M62 17h7v4h-7z"/><path stroke="#fff" stroke-width="2" d="M21 18h29"/><g fill="#e5eaf5" stroke="#171529" stroke-width="4"><circle cx="17" cy="25" r="5"/><circle cx="55" cy="25" r="5"/></g></svg>`;
 const robot = `<svg class="guardian" viewBox="0 0 150 110" stroke="#200f31" stroke-width="4" stroke-linejoin="round">
@@ -26,6 +27,7 @@ export function drawArcade(stage, game, escape, motion) {
     if (!sameBoss)
       stage.innerHTML = '<div class="arcTitle"><b>' + mode + '</b><span></span></div>' + html[mode];
     if (mode === 'Mosaic') {
+      stage.querySelector('.tiles').style.setProperty('--tileLength', e.text.length);
       stage.querySelector('.tiles').innerHTML = e.order
         .map((i) => `<button data-tile="${i}"><small>${i + 1}</small><code></code></button>`)
         .join('');
@@ -95,9 +97,12 @@ export function drawArcade(stage, game, escape, motion) {
     }
   }
 }
-export function tileText(e) {
+export function tileText(e, escape) {
   return e.tiles
-    .map((t) => t.text.slice(0, t.progress) + '·'.repeat(t.text.length - t.progress))
+    .map(
+      (t) =>
+        '<b>' + escape(t.text.slice(0, t.progress)) + '</b>' + escape(t.text.slice(t.progress)),
+    )
     .join('');
 }
 
@@ -109,12 +114,16 @@ export function showcase(mode, example, syntax) {
     Race: html.Race + title,
     Boss: html.Boss + title,
     Memory: `<div class="shutters">${'<i></i>'.repeat(10)}</div>${chip(example, 'remember')}${chip('•'.repeat(example.length), 'obscured')}`,
-    Mosaic: [2, 0, 1]
-      .map((n, i) => {
-        const len = Math.ceil(example.length / 3);
-        return `<div class="preview chip sampleTile" style="--tile:${i};--delay:${n * 0.7}s"><small>${n + 1}</small>${syntax(example.slice(n * len, (n + 1) * len).replaceAll(' ', '·'))}</div>`;
-      })
-      .join(''),
+    Mosaic:
+      '<div class="sampleRow">' +
+      mosaicPieces(example)
+        .map(
+          (piece, n) =>
+            `<div class="preview chip sampleTile" style="--delay:${n * 0.7}s"><small>${n + 1}</small>${syntax(piece.replaceAll(' ', '·'))}</div>`,
+        )
+        .reverse()
+        .join('') +
+      '</div>',
   };
   return `<div class="demo demo${mode}" aria-hidden="true">${illustration[mode]}</div>`;
 }

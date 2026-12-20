@@ -9,7 +9,7 @@ with sync_playwright() as p:
     page.add_init_script("""
       localStorage.setItem('pages.analytics.disabled','1');
       localStorage.setItem('rush.v1.config', JSON.stringify({slug:'two-sum',language:'Python',duration:60,level:'Normal'}));
-      localStorage.setItem('rush.v1.prefs', JSON.stringify({path:'Remix'}));
+      localStorage.setItem('rush.v1.prefs', JSON.stringify({path:'Remix',soundPack:'classic'}));
       window.samples=[];
       const start=AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start=function(at,offset,length) {
