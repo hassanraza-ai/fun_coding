@@ -1,0 +1,354 @@
+#scenery,
+#scenery svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: -2;
+}
+#themes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 16px;
+}
+#themes button {
+  border-radius: 12px;
+  border: 1px solid #424359;
+  overflow: hidden;
+  display: block;
+  background: #1d1e2a;
+  padding-bottom: 8px;
+  color: #eeeefe;
+}
+#themes button span {
+  display: block;
+  height: 76px;
+  margin-bottom: 7px;
+  background: url(assets/sunset.png) center/cover;
+}
+#themes button svg[viewBox] {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#themes button .icon {
+  display: inline-block !important;
+  vertical-align: middle;
+  margin-left: 7px;
+  color: var(--green);
+  width: 17px !important;
+  height: 17px !important;
+}
+#themes button[aria-pressed='true'],
+#themes button:hover {
+  border-color: var(--hot);
+}
+[data-scene='Jade'] span {
+  filter: hue-rotate(-127deg) saturate(0.9);
+}
+[data-scene='Moonlight'] span {
+  filter: hue-rotate(-63deg) brightness(0.8);
+}
+[data-scene='Arcade'] span {
+  filter: hue-rotate(53deg) saturate(1.35);
+}
+[data-world]:has(#scenery svg) #arena:before,
+[data-world]:has(#scenery svg) :is(#cat, #particles, .preview:before, .preview:after) {
+  display: none;
+}
+body:not(.still) .jellies {
+  animation: jelly 7s ease-in-out infinite alternate;
+}
+body:not(.still) .beams {
+  animation: light 9s ease-in-out infinite alternate;
+}
+body:not(.still) .school {
+  animation: school 36s linear infinite;
+}
+body:not(.still) .bubble {
+  animation: bubbles 14s linear infinite;
+}
+body:not(.still) .birds {
+  animation: birds 14s infinite alternate ease-in-out;
+}
+body:not(.still) .cloudbank {
+  animation: cloud 24s infinite alternate ease-in-out;
+}
+body:not(.still) .ripples {
+  animation: wave 5s infinite alternate ease-in-out;
+}
+body:not(.still) .scanbeam {
+  animation: scan 3s infinite ease-in;
+}
+@keyframes jelly {
+  to {
+    transform: translate(-32px, -44px);
+  }
+}
+@keyframes light {
+  to {
+    opacity: 0.38;
+    transform: translateX(64px);
+  }
+}
+@keyframes school {
+  0% {
+    transform: translate(-940px, 48px);
+  }
+  50% {
+    transform: translate(60px, -23px);
+  }
+  100% {
+    transform: translate(1090px, 35px);
+  }
+}
+@keyframes bubbles {
+  0% {
+    opacity: 0;
+    transform: translateY(210px);
+  }
+  25%,
+  65% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(27px, -360px);
+    opacity: 0;
+  }
+}
+@keyframes birds {
+  to {
+    transform: translate(-254px, -53px);
+  }
+}
+@keyframes cloud {
+  to {
+    transform: translate(144px, -10px);
+  }
+}
+@keyframes wave {
+  to {
+    transform: translate(29px, 4px);
+    opacity: 0.48;
+  }
+}
+@keyframes scan {
+  to {
+    transform: translateY(155px);
+    opacity: 0.1;
+  }
+}
+[data-world='Terminal'] {
+  --hot: #66ffc6;
+  --muted: #95bfaf;
+  --panel: #0b1d1c;
+  --bg: #031110;
+  --heading: Jet, monospace;
+  --edge: #234c45;
+  font-family: var(--mono);
+}
+[data-world='Terminal']
+  :is(
+    header,
+    #hud,
+    #rest,
+    #typing,
+    #editor,
+    .editorHeader,
+    .fileTab,
+    .editorFooter,
+    .toggle,
+    dialog,
+    #duration,
+    .select,
+    .btn,
+    .menu,
+    #mode,
+    .game,
+    .chip
+  ) {
+  background: #081e1c;
+  border-color: #216c5a;
+  border-radius: 2px;
+}
+[data-world='Terminal'] #arena:after {
+  background: repeating-linear-gradient(#03141238 0 1px, transparent 1px 4px), #03110e13;
+}
+[data-world='Terminal'] .chip {
+  border: 1px solid #54e4ac;
+  box-shadow: 0 0 14px #16c87c4a;
+  color: #ceffec;
+}
+[data-world='Terminal']
+  :is(.primary, #duration button[aria-pressed='true'], .toggle button[aria-pressed='true']) {
+  background: #80ffbc;
+  color: #04271e;
+  box-shadow: 0 3px 0 #267153;
+  border-radius: 2px;
+}
+[data-world='Terminal'] .game {
+  box-shadow: 0 0 48px #2bcc9621;
+}
+body[data-world='Terminal']:not(.still) .preview {
+  animation: terminalBlink 4s steps(1) infinite;
+}
+@keyframes terminalBlink {
+  0%,
+  16%,
+  100% {
+    opacity: 1;
+  }
+  15%,
+  85% {
+    opacity: 0.68;
+  }
+}
+[data-world='Reef'] {
+  --hot: #5bf7e2;
+  --bg: #051727;
+  --edge: #214664;
+  --panel: #102944;
+}
+[data-world='Reef']
+  :is(
+    header,
+    #hud,
+    #rest,
+    #typing,
+    #editor,
+    .editorHeader,
+    .fileTab,
+    .editorFooter,
+    .toggle,
+    dialog,
+    #duration,
+    .select,
+    .btn,
+    .menu,
+    #mode,
+    .game
+  ) {
+  background: linear-gradient(130deg, #143956, #0c203c);
+  border-color: #214966;
+}
+[data-world='Reef']
+  :is(.btn, .select, #duration, .toggle, #duration button, .toggle button, .chip, .primary) {
+  border-radius: 32px;
+}
+[data-world='Reef']
+  :is(.primary, #duration button[aria-pressed='true'], .toggle button[aria-pressed='true']) {
+  background: linear-gradient(165deg, #83ffe2, #43d2e7);
+  color: #112241;
+  box-shadow: 0 3px #2073a6;
+}
+[data-world='Reef'] .chip {
+  background: linear-gradient(160deg, #173779f2, #082243dc);
+  border-color: #67cdee;
+  box-shadow:
+    inset 0 2px 8px #a6f3ff36,
+    0 9px 20px #0613444d;
+}
+body[data-world='Reef']:not(.still) .preview {
+  animation: driftBubble 5s infinite alternate ease-in-out;
+}
+@keyframes driftBubble {
+  from {
+    translate: -4px -7px;
+  }
+  to {
+    translate: 12px 9px;
+  }
+}
+[data-world='Summit'] {
+  --hot: #f99b60;
+  --bg: #ece8d7;
+  --panel: #142e32;
+  --edge: #345254;
+  --heading: Georgia, serif;
+  --muted: #b7cac5;
+}
+[data-world='Summit']
+  :is(
+    header,
+    #hud,
+    #typing,
+    #rest,
+    #editor,
+    .editorHeader,
+    .fileTab,
+    .editorFooter,
+    dialog,
+    .menu,
+    .game
+  ) {
+  background: #193437;
+  border-color: #355754;
+}
+[data-world='Summit'] #sessionBar .toggle,
+[data-world='Summit'] #play :is(.select, .btn, #duration) {
+  background: #fffbed;
+  border-color: #c2b9a2;
+  color: #20454a;
+}
+[data-world='Summit']
+  #play
+  :is(
+    .toggle button,
+    .btn small,
+    .btn svg,
+    .select .icon,
+    #duration button,
+    #duration svg,
+    .routeHint
+  ) {
+  color: #375351;
+}
+[data-world='Summit'] #play :is(.toggle, #duration) button[aria-pressed='true'] {
+  color: #f7edc9;
+  background: #265752;
+  box-shadow: none;
+}
+[data-world='Summit'] #play #reset {
+  color: #963e29;
+  border-color: #ba6747;
+}
+[data-world='Summit'] #play #roundInfo > span,
+[data-world='Summit'] #play #roundInfo small,
+[data-world='Summit'] footer {
+  color: #214641;
+}
+[data-world='Summit']:has(#play[hidden]) {
+  --bg: #112628;
+}
+[data-world='Summit']:has(#play[hidden]) footer {
+  color: #9bafa8;
+}
+[data-world='Summit'] .chip {
+  background: #132f35f5;
+  border-color: #d7eece;
+  border-radius: 4px;
+  box-shadow: 0 4px #0920276b;
+}
+[data-world='Summit'] .game {
+  box-shadow: 0 12px 32px #22383335;
+}
+[data-world='Summit'] #launch > div {
+  color: white;
+  text-shadow: 0 1px 4px #091e2c;
+}
+[data-world='Summit'] #arena:after {
+  background: linear-gradient(#17232b50, transparent 62%, #182e354a);
+}
+[data-world='Summit'].playing #arena:after {
+  background: linear-gradient(#112f37bc, #09313c36, #091b25a1);
+}
+@media (max-width: 880px) {
+  [data-world='Terminal'] .top nav button {
+    font-size: 12px;
+  }
+  [data-world='Terminal'] .brand {
+    font-size: 22px;
+  }
+}

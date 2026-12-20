@@ -272,7 +272,7 @@ test('Remix moves through waves, preserving bonuses, preview order and individua
   assert.equal(g.live[0].start, 1);
   clearItem(g);
   assert.equal(clearItem(g).bonus, 50);
-  assert.equal(g.mode, 'Orbit');
+  assert.equal(g.mode, 'Mosaic');
   assert.equal(g.wave, 4);
   assert.equal(g.cleared, 7);
   assert.equal(
@@ -307,7 +307,7 @@ test('Volley expires together and a missed Relay card prevents the bonus', () =>
   clearItem(g);
   assert.equal(clearItem(g).bonus, undefined);
   assert.equal(g.missed, 4);
-  assert.equal(g.mode, 'Orbit');
+  assert.equal(g.mode, 'Mosaic');
 });
 test('custom clocks, presets and final partial intervals', () => {
   for (const t of [9, 3601, 20.5, NaN, '30']) assert.equal(validDuration(t), false);
@@ -376,7 +376,7 @@ test('roadmaps resume by language and random sessions do not repeat until exhaus
     assert.equal(profile.routes.JavaScript, undefined);
   }
 });
-test('expired targets return and every mode advances after a complete file', () => {
+test('expired targets are filled once without credit and all modes advance', () => {
   for (const path of [
     'Orbit',
     'Pulse',
@@ -389,6 +389,10 @@ test('expired targets return and every mode advances after a complete file', () 
     'Rise',
     'Portals',
     'Drift',
+    'Race',
+    'Boss',
+    'Mosaic',
+    'Memory',
   ]) {
     const g = new Round({ ...config, path, duration: 120 }, ['two-sum', 'single-number']);
     g.advance(0);
@@ -396,13 +400,19 @@ test('expired targets return and every mode advances after a complete file', () 
     g.advance(g.live[0].deadline);
     if (path === 'Shield') g.advance(g.live[0].deadline);
     assert.ok(g.missed);
-    for (let i = 0; i < size; i++) clearItem(g, g.live.length - 1);
+    assert.equal(g.score, 0);
+    const auto = g.missed;
+    assert.equal(g.files[0].missed, auto);
+    for (let i = 0; i < size - auto; i++) clearItem(g, g.live.length - 1);
+    assert.equal(g.log.filter((item) => item.file === 0).length, size);
+    assert.equal(new Set(g.log.filter((item) => item.file === 0).map((t) => t.index)).size, size);
+    assert.ok(g.log.filter((item) => item.status === 'missed').every((t) => t.points === 0));
     assert.equal(g.files[0].complete, true, path);
-    assert.equal(g.files[0].cleared, size);
+    assert.equal(g.files[0].cleared, size - auto);
     assert.equal(g.current.slug, 'single-number');
     assert.equal(
       new Set(g.log.filter((e) => e.status === 'cleared').map((e) => e.index)).size,
-      size,
+      size - auto,
     );
   }
 });
@@ -412,4 +422,125 @@ test('legacy progress remains separate from completed program positions', () => 
   old.problems[c.slug] = { lines: { Python: c.legacy.Python.map((_, i) => i) } };
   assert.equal(stars(old, c), 3);
   assert.equal(stars({ ...old, problems: { [c.slug]: { lines: { Python: [0, 1] } } } }, c), 1);
+});
+import { solved, memoryHidden, expected, raceTime } from '../game.js';
+import {
+  grade,
+  activity,
+  card,
+  dayNumber,
+  reviews,
+  mistakes,
+  daily,
+  accuracyKeys,
+  keyLesson,
+  trophies,
+} from '../training.js';
+function arcade(path, params = {}) {
+  const g = new Round({ ...config, slug: 'two-sum', pace: 40, path, ...params });
+  g.advance(0);
+  return g;
+}
+test('missed fragments give no XP, mastery, boss damage or roadmap credit, even for an entire file', () => {
+  const g = arcade('Boss', { route: 'starter', duration: 600 });
+  const size = g.program.tasks.length;
+  for (let i = 0; i < size; i++) {
+    g.type(g.live[0].text[0]);
+    g.advance(g.live[0].deadline);
+  }
+  assert.equal(g.hp, 45);
+  assert.equal(g.score, 0);
+  assert.equal(g.cleared, 0);
+  assert.equal(g.correct, size);
+  assert.equal(g.files[0].missed, size);
+  assert.equal(solved(g.files[0]), false);
+  const p = addRound(fresh(), g.result());
+  assert.equal(p.xp, 0);
+  assert.equal(p.completed, 0);
+  assert.equal(summaryOf(p).stars, 0);
+  assert.deepEqual(p.routes.Python.starter, []);
+  assert.equal(mistakes(g.result()).length, size);
+});
+test('timeouts at the buzzer are misses but live blocks and skipped files stay unfilled', () => {
+  const g = arcade('Rain', { duration: 11 });
+  g.advance(11);
+  assert.equal(g.missed, 1);
+  assert.equal(g.intervals.at(-1).missed, 1);
+  const v = arcade('Volley', { duration: 10 });
+  v.skip();
+  v.advance(10);
+  assert.equal(v.missed, 0);
+  assert.equal(v.files[0].missed, 0);
+  assert.equal(v.log[0].status, 'skipped');
+  assert.equal(v.log.at(-1).status, 'remaining');
+});
+test('Mosaic takes pieces in any order without generating keystrokes or bonus clears', () => {
+  const g = arcade('Mosaic'),
+    e = g.live[0];
+  for (const i of [2, 0, 1]) {
+    g.selectTile(i);
+    const t = e.tiles[i];
+    assert.equal(expected(e), t.text[0]);
+    for (const key of t.text) g.type(key);
+  }
+  assert.equal(g.cleared, 1);
+  assert.equal(g.correct, e.text.length);
+  assert.equal(g.score, e.text.length * 10);
+  assert.equal(g.errors, 0);
+  assert.equal(g.hits[' '], e.text.split(' ').length - 1);
+});
+test('Memory reveal forfeits bonus, Race compares against configured pace, Boss pays per knockout', () => {
+  const m = arcade('Memory'),
+    first = m.live[0];
+  assert.equal(memoryHidden(first, 0), false);
+  m.advance(6);
+  assert.equal(memoryHidden(first, 6), true);
+  m.switch();
+  assert.equal(memoryHidden(first, 6), false);
+  assert.equal(clearItem(m).bonus, undefined);
+  assert.equal(clearItem(m).bonus, 40);
+  const r = arcade('Race');
+  assert.equal(clearItem(r).bonus, 30);
+  r.advance(raceTime(r.live[0], 40) + 0.1);
+  assert.equal(clearItem(r).bonus, undefined);
+  const b = arcade('Boss');
+  clearItem(b);
+  assert.ok(b.hp < 45);
+  assert.equal(clearItem(b).bonus, 100);
+  assert.equal(b.victories, 1);
+});
+test('language-specific review queue advances per calendar day and errors reset it', () => {
+  const p = fresh(),
+    c = card('two-sum', 1, 'Python');
+  grade(p, c, false, 20);
+  assert.equal(reviews(p, 'Python')[0].due, 20);
+  assert.equal(reviews(p, 'JavaScript').length, 0);
+  grade(p, c, true, 20);
+  grade(p, c, true, 20);
+  assert.equal(reviews(p, 'Python')[0].due, 21);
+  grade(p, c, true, 21);
+  assert.equal(reviews(p, 'Python')[0].due, 24);
+  grade(p, c, false, 22);
+  assert.equal(reviews(p, 'Python')[0].due, 22);
+  for (const day of [22, 23, 26, 33]) grade(p, c, true, day);
+  assert.equal(reviews(p, 'Python').length, 0);
+});
+test('heat map, focused drills, daily achievements and local streak are derived from real attempts', () => {
+  const today = dayNumber();
+  assert.notEqual(daily(today), daily(today + 1));
+  const g = arcade('Pulse', { slug: daily(today).slug, dailyDay: today });
+  const first = g.live[0].text[0];
+  g.type('~');
+  for (const task of g.program.tasks) clearItem(g);
+  const profile = addRound(fresh(), g.result());
+  assert.equal(profile.dailyWins[today], true);
+  assert.equal(accuracyKeys(profile, 'Python')[0].key, first);
+  assert.ok(accuracyKeys(profile, 'Python')[0].accuracy < 100);
+  assert.equal(accuracyKeys(profile, 'C++').length, 0);
+  assert.ok(keyLesson('Python', [first]).every((c) => c.text.includes(first)));
+  assert.equal(trophies(profile).length, 9);
+  profile.practiceDays[today - 1] = 30;
+  assert.equal(activity(profile, today).streak, 2);
+  assert.equal(activity(profile, today + 2).streak, 0);
+  assert.equal(activity(profile, today + 2).best, 2);
 });

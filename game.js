@@ -2,8 +2,44 @@ import { challenges, bySlug } from './challenges.js';
 import { template } from './program.js';
 
 export const ringModes = ['Pulse', 'Orbit', 'Shield', 'Surge'];
-export const waveModes = [...ringModes, 'Volley', 'Relay'];
-const remix = ['Pulse', 'Volley', 'Relay', 'Orbit', 'Shield', 'Surge'];
+export const arcadeModes = ['Mosaic', 'Memory', 'Race', 'Boss'];
+export const waveModes = [...ringModes, 'Volley', 'Relay', ...arcadeModes];
+export function solved(file) {
+  return file.complete && !file.missed;
+}
+export function memoryHidden(e, time) {
+  return e.mode === 'Memory' && !e.peek && time - e.start >= e.life * 0.32;
+}
+export function raceTime(entry, pace = 40) {
+  return (12 * entry.text.length) / pace;
+}
+export function expected(e) {
+  const piece = e.tiles?.[e.tile];
+  return piece ? piece.text[piece.progress] : e.text[e.progress];
+}
+export function bossDamage(e) {
+  return Math.max(0, e.progress + Math.floor(e.progress / 4) * 2 - 3 * e.errors);
+}
+function mosaic(text) {
+  const width = Math.ceil(text.length / 3);
+  const tiles = [];
+  for (let i = 0; i < text.length; i += width)
+    tiles.push({ text: text.slice(i, i + width), progress: 0 });
+  return tiles;
+}
+
+const remix = [
+  'Pulse',
+  'Volley',
+  'Relay',
+  'Mosaic',
+  'Race',
+  'Memory',
+  'Boss',
+  'Orbit',
+  'Shield',
+  'Surge',
+];
 export const levels = { Easy: 16, Normal: 11, Hard: 7 };
 export const accuracy = ({ correct, errors }) =>
   correct + errors ? Math.round((100 * correct) / (correct + errors)) : 100;
@@ -21,6 +57,7 @@ function shuffled(list) {
   return copy;
 }
 export function problems(config) {
+  if (config.playlist?.length) return config.playlist.map((s) => bySlug.get(s));
   const route = template(config.route);
   if (route) return route.slugs.map((s) => bySlug.get(s));
   if (config.slug) return [bySlug.get(config.slug)];
@@ -49,6 +86,9 @@ export class Round {
     this.live = [];
     this.log = [];
     this.keys = {};
+    this.hits = {};
+    this.hp = 45;
+    this.victories = 0;
     this.target = null;
     this.mode = config.path || 'Rain';
     this.wave = 0;
@@ -67,7 +107,9 @@ export class Round {
     return this.elapsed >= this.config.duration;
   }
   get interval() {
-    return this.intervals[Math.floor(this.elapsed / this.step)];
+    return this.intervals[
+      Math.min(this.intervals.length - 1, Math.floor(this.elapsed / this.step))
+    ];
   }
   get current() {
     return this.files.at(-1);
@@ -83,7 +125,7 @@ export class Round {
   }
   openFile() {
     const slug = this.order[this.files.length % this.order.length];
-    this.files.push({ slug, start: this.elapsed, cleared: 0 });
+    this.files.push({ slug, start: this.elapsed, cleared: 0, missed: 0 });
     this.queue = this.program.tasks.slice();
     this.waveLeft = this.waveClears = 0;
     this.next = this.elapsed;
@@ -107,8 +149,17 @@ export class Round {
     const base = levels[this.config.level];
     const life =
       base *
-      ({ Pulse: 0.65, Orbit: 0.7, Shield: 0.65, Surge: 1, Volley: 1.6, Relay: 0.8 }[this.mode] ||
-        1);
+      ({
+        Pulse: 0.65,
+        Orbit: 0.7,
+        Shield: 0.65,
+        Surge: 1,
+        Volley: 1.6,
+        Relay: 0.8,
+        Memory: 1.35,
+        Mosaic: 1.5,
+        Boss: 1.15,
+      }[this.mode] || 1);
     const slot = [0, 1, 2].find((id) => !this.live.some((x) => x.slot === id));
     const entry = {
       ...task,
@@ -127,6 +178,12 @@ export class Round {
       status: 'remaining',
       points: 0,
     };
+    if (this.mode === 'Mosaic') {
+      entry.tiles = mosaic(entry.text);
+      entry.tile = 0;
+      entry.order = shuffled(entry.tiles.map((_, i) => i));
+      if (entry.order.length > 1 && entry.order.every((x, i) => x === i)) entry.order.reverse();
+    }
     this.live.push(entry);
     this.log.push(entry);
     this.next = this.elapsed + base / 3;
@@ -142,23 +199,19 @@ export class Round {
     }
     this[status]++;
     this.interval[status]++;
-    if (status === 'missed') {
-      // Do not abandon the line. A queued Relay preview must remain next.
-      const at = this.mode === 'Relay' && this.waveLeft ? 1 : 0;
-      this.queue.splice(at, 0, this.program.tasks[entry.index]);
-    } else {
-      this.current.cleared++;
-      if (this.current.cleared === this.program.tasks.length) {
-        this.current.complete = true;
-        this.current.end = this.elapsed;
-      }
+    // A missed position is revealed once. It closes the file like a typed
+    // position, but carries zero points and cannot earn mastery.
+    this.current[status]++;
+    if (this.current.cleared + this.current.missed === this.program.tasks.length) {
+      this.current.complete = true;
+      this.current.end = this.elapsed;
     }
   }
   nextWave() {
     if (!this.waveLeft) {
       this.mode = this.config.path === 'Remix' ? remix[this.wave % remix.length] : this.config.path;
       this.wave++;
-      this.waveSize = Math.min(this.queue.length, ringModes.includes(this.mode) ? 1 : 3);
+      this.waveSize = Math.min(this.queue.length, ['Volley', 'Relay'].includes(this.mode) ? 3 : 1);
       this.waveLeft = this.waveSize;
       this.waveClears = 0;
     }
@@ -181,7 +234,7 @@ export class Round {
         this.saves++;
         entry.deadline += entry.life;
       }
-      if (entry.deadline <= end && entry.deadline < this.config.duration) {
+      if (entry.deadline <= end) {
         this.elapsed = entry.deadline;
         this.remove(entry, 'missed');
         this.streak = 0;
@@ -196,7 +249,31 @@ export class Round {
     }
     if (!this.live.length || (this.live.length < 3 && this.elapsed >= this.next)) this.spawn();
   }
+  selectTile(index) {
+    const e = this.live[0],
+      tile = e?.tiles?.[index];
+    if (tile && tile.progress < tile.text.length) {
+      this.target = e;
+      e.tile = index;
+      e.pinned = true;
+    }
+  }
   switch() {
+    const first = this.live[0];
+    if (first?.tiles) {
+      for (let i = 1; i <= first.tiles.length; i++) {
+        const at = (first.tile + i) % first.tiles.length;
+        if (first.tiles[at].progress < first.tiles[at].text.length) {
+          this.selectTile(at);
+          return;
+        }
+      }
+    }
+    if (this.mode === 'Memory' && first) {
+      first.peek = true;
+      return;
+    }
+
     if (!this.live.length) return;
     const idx = this.live.indexOf(this.target);
     this.target =
@@ -204,20 +281,32 @@ export class Round {
   }
   type(key) {
     if (this.finished || !this.live.length) return;
-    const match = this.live.find((x) => x.text[x.progress] === key);
+    const first = this.live[0];
+    if (first.tiles && !first.pinned && expected(first) !== key) {
+      const i = first.tiles.findIndex((t) => t.text[t.progress] === key);
+      if (i >= 0) first.tile = i;
+    }
+    const match = this.live.find((x) => expected(x) === key);
     if (!this.target && match) this.target = match;
     const entry = this.target || this.live[0];
-    if (key !== entry.text[entry.progress]) {
+    if (key !== expected(entry)) {
       this.errors++;
       this.interval.errors++;
       entry.errors++;
       this.streak = 0;
       entry.chain = 0;
-      const expected = entry.text[entry.progress];
-      this.keys[expected] = (this.keys[expected] || 0) + 1;
+      const want = expected(entry);
+      this.keys[want] = (this.keys[want] || 0) + 1;
       return 'error';
     }
     entry.firstKey ??= this.elapsed;
+    this.hits[key] = (this.hits[key] || 0) + 1;
+    if (entry.tiles) {
+      const tile = entry.tiles[entry.tile];
+      tile.progress++;
+      entry.pinned = tile.progress !== tile.text.length;
+      if (!entry.pinned) entry.tile = entry.tiles.findIndex((t) => t.progress < t.text.length);
+    }
     this.correct++;
     this.interval.correct++;
     entry.progress++;
@@ -236,6 +325,17 @@ export class Round {
     if (this.mode === 'Surge' && this.elapsed - entry.start <= entry.life / 2)
       entry.bonus = entry.text.length * 10;
     if (this.waveClears === 2 && this.waveLeft === 1) entry.bonus = 50;
+    if (this.mode === 'Memory' && !entry.peek && !entry.errors) entry.bonus = 40;
+    if (this.mode === 'Race' && this.elapsed - entry.start <= raceTime(entry, this.config.pace))
+      entry.bonus = 30;
+    if (this.mode === 'Boss') {
+      this.hp -= bossDamage(entry);
+      if (this.hp <= 0) {
+        this.victories++;
+        entry.bonus = 100;
+        this.hp = 45 + Math.min(5, this.victories) * 5;
+      }
+    }
     entry.points += entry.bonus || 0;
     this.score += entry.points;
     this.remove(entry, 'cleared');
@@ -266,6 +366,8 @@ export class Round {
       best,
       log,
       keys,
+      hits: this.hits,
+      victories: this.victories,
       intervals,
       files,
       step,

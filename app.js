@@ -1,3 +1,4 @@
+import { scene, worlds } from './worlds.js';
 import { effects, paths, entrance } from './effects.js';
 import {
   fresh,
@@ -15,7 +16,34 @@ import {
 } from './progress.js';
 import { template, templates, timerPresets, validDuration } from './program.js';
 import { challenges, topics, languages, tiers, bySlug } from './challenges.js';
-import { Round, levels, ringModes, waveModes, clock, accuracy, speed, pool, plan } from './game.js';
+import { drawArcade, tileText, showcase } from './arcade.js';
+import {
+  dayNumber,
+  daily,
+  activity,
+  mistakes,
+  reviews,
+  grade,
+  accuracyKeys,
+  keyLesson,
+  trophies,
+  card,
+} from './training.js';
+import {
+  Round,
+  arcadeModes,
+  expected,
+  memoryHidden,
+  solved,
+  levels,
+  ringModes,
+  waveModes,
+  clock,
+  accuracy,
+  speed,
+  pool,
+  plan,
+} from './game.js';
 
 const $ = (selector) => document.querySelector(selector);
 const all = (selector) => [...document.querySelectorAll(selector)];
@@ -30,7 +58,12 @@ const esc = (value) =>
 const find = (slug) => bySlug.get(slug);
 const count = (n) => n.toLocaleString('en-US');
 const quantity = (n, word, plural = word + 's') => count(n) + ' ' + (n === 1 ? word : plural);
-const nameOf = (c) => template(c.route)?.name || find(c.slug)?.title || c.topic || 'Random mix';
+const nameOf = (c) =>
+  c.playlist?.length
+    ? 'Saved problems'
+    : c.dailyDay != null
+      ? 'Daily · ' + find(c.slug).title
+      : template(c.route)?.name || find(c.slug)?.title || c.topic || 'Random mix';
 const describe = (c) => [nameOf(c), c.language, c.level, clock(c.duration)].join(' · ');
 const dialog = $('#dialog');
 const input = $('#input');
@@ -82,13 +115,31 @@ const prefs = {
   keys: true,
   volume: 55,
   path: 'Pulse',
+  pace: 40,
+  goal: 10,
   particles: true,
   world: 'Sunset',
   size: 'Regular',
   ...read('prefs', {}),
 };
 const modes = {
-  Remix: ['sparkles', 'Cycle through four ring modes, Volley and Relay.'],
+  Remix: ['sparkles', 'Rotate through ten games, including tile puzzles, races and boss fights.'],
+  Mosaic: [
+    'grid-2x2',
+    'Type the shuffled tiles in any order. Dots are spaces. Click or Tab to pick a tile.',
+  ],
+  Memory: [
+    'book-marked',
+    'Remember the block before it hides. Reveal with Tab or tap. Earn 40 extra for a clean recall.',
+  ],
+  Race: [
+    'gauge',
+    'Drive the turquoise car with your keys. Beat your orange pace car for 30 extra points.',
+  ],
+  Boss: [
+    'crown',
+    'Clear blocks to deal damage. Errors weaken attacks. Knock out the guardian for 100 extra points.',
+  ],
   Orbit: ['circle-dot', 'Every four consecutive correct keys restore 1.5 seconds.'],
   Shield: ['gem', 'Spend a shield on timeout. Earn one for each perfect clear.'],
   Surge: ['zap', 'Clear before the halfway mark for double character points.'],
@@ -105,6 +156,12 @@ const fx = effects(prefs);
 let history = read('rounds', []);
 let record = read('record', 0);
 let profile = read('progress', null) ?? history.reduce(addRound, fresh());
+// Existing saves have aggregate XP and scores. Only rebuild new training
+// fields from the available reports, never count earlier games twice.
+if (!profile.hits && history.length) {
+  const restored = history.slice().reverse().reduce(addRound, fresh());
+  for (const key of ['hits', 'wrong', 'practiceDays', 'deck']) profile[key] ??= restored[key];
+}
 const fs = $('#fullscreen');
 function showFullscreen() {
   const on = !!document.fullscreenElement || document.body.classList.contains('expanded');
@@ -142,6 +199,7 @@ $('#mode').onclick = () => {
       (b.onclick = () => {
         prefs.path = b.dataset.mode;
         preferences();
+        preview();
         dismiss();
         $('#start').focus({ preventScroll: true });
       }),
@@ -153,7 +211,11 @@ function preferences() {
   $('#mode').title = 'Game mode · ' + hint;
   $('#hint').textContent = hint;
   fx.volume();
-  document.body.dataset.world = prefs.world;
+  if (document.body.dataset.world !== prefs.world) {
+    $('#scenery').innerHTML = scene(prefs.world);
+    document.body.dataset.world = prefs.world;
+  }
+  if ($('#chooseWorld span')) $('#chooseWorld span').textContent = prefs.world;
   document.body.dataset.size = prefs.size;
   document.body.classList.toggle('still', !prefs.motion);
   const b = $('#sound');
@@ -201,7 +263,9 @@ function sessionBar() {
   <button id="random" aria-pressed="${!route && !config.slug}">${icon('shuffle')}Random</button>
   <button id="roadmaps" aria-pressed="${!!route}">${icon('route')}Roadmap ${icon('chevron-down')}</button></div>
   <span class="routeHint ${route ? 'isRoute' : ''}">${route ? route.name + ' · ' + routeDone(route.id).length + '/' + route.slugs.length + ' solved' : config.slug ? 'Repeat one program' : 'One problem at a time until the clock runs out'}</span>
-  <button class="btn" id="timerOptions" aria-label="Customize timer">${icon('timer')}<small>Timer</small><span>${clock(config.duration)}</span>${icon('chevron-down')}</button>`;
+  <button class="btn" id="daily" aria-label="Daily challenge">${icon('calendar-days')}<span>Daily${profile.dailyWins?.[dayNumber()] ? ' ✓' : ''}</span></button>
+  <button class="btn" id="chooseWorld" aria-label="Choose theme">${icon('mountain')}<span>${prefs.world}</span></button>
+  <button class="btn" id="timerOptions"  aria-label="Customize timer">${icon('timer')}<small>Timer</small><span>${clock(config.duration)}</span>${icon('chevron-down')}</button>`;
   $('#random').onclick = () => {
     config.route = '';
     config.slug = '';
@@ -209,6 +273,8 @@ function sessionBar() {
     controls();
   };
   $('#roadmaps').onclick = pickRoute;
+  $('#daily').onclick = playDaily;
+  $('#chooseWorld').onclick = pickWorld;
   $('#timerOptions').onclick = timerOptions;
 }
 function pickRoute() {
@@ -235,6 +301,7 @@ function timerOptions() {
     `<p>${route ? route.name : nameOf(config)} · ${config.language} · ${prefs.path}</p>
  ${route ? `<details class="routeOrder"><summary>Up next · ${find(selected[0]).title}</summary><ol>${selected.map((s) => `<li>${find(s).title} ${routeDone(config.route).includes(s) ? '✓' : ''}</li>`).join('')}</ol></details>` : ''}
  <div class="timeGrid">${timerPresets.map(([name, n]) => `<button data-preset="${n}" aria-pressed="${config.duration === n}">${name}<b>${clock(n)}</b></button>`).join('')}</div>
+ <button class="link" id="studyTime">${icon('book-open')} Untimed practice · one file</button>
  <form id="setTimer">
  <div class="timeFields"><label>Minutes<input type="number" id="minutes" min="0" max="60" step="1" required value="${Math.floor(config.duration / 60)}"></label>
  <label>Seconds<input type="number" id="seconds" min="0" max="59" required value="${config.duration % 60}"></label></div>
@@ -242,6 +309,7 @@ function timerOptions() {
  <div class="line"><button class="btn" type="submit">Apply</button><button class="primary" value="play" type="submit">${icon('play')}Start now</button></div>
  </form>`,
   );
+  $('#studyTime').onclick = () => study(find(selected?.[0] || plan(config)[0]));
   const value = () => Number($('#minutes').value) * 60 + Number($('#seconds').value);
   function update() {
     all('[data-preset]').forEach((b) =>
@@ -275,6 +343,9 @@ function timerOptions() {
 const extension = { Python: 'py', JavaScript: 'js', 'C++': 'cpp' };
 function fileHTML(file, fileIndex, lang, log) {
   const program = find(file.slug).program(lang);
+  const missed = new Set(
+    log.filter((e) => e.file === fileIndex && e.status === 'missed').map((e) => e.index),
+  );
   const done = new Set(
     log.filter((e) => e.file === fileIndex && e.status === 'cleared').map((e) => e.index),
   );
@@ -284,13 +355,18 @@ function fileHTML(file, fileIndex, lang, log) {
         offset = 0;
       for (const part of parts) {
         code += esc(raw.slice(offset, part.start));
-        code += done.has(part.index)
-          ? syntax(part.text)
-          : `<span class="hole">${'·'.repeat(part.text.length)}</span>`;
+        code +=
+          !done.has(part.index) && missed.has(part.index)
+            ? '<mark class="autoFill" title="Missed · auto-filled · 0 points">' +
+              esc(part.text) +
+              '</mark>'
+            : done.has(part.index)
+              ? syntax(part.text)
+              : `<span class="hole">${'·'.repeat(part.text.length)}</span>`;
         offset = part.start + part.text.length;
       }
       code += esc(raw.slice(offset));
-      return `<div class="sourceLine ${parts.length ? '' : 'scaffold'}" data-line="${n}"><span>${n + 1}</span><code>${code}</code></div>`;
+      return `<div class="sourceLine ${parts.some((p) => missed.has(p.index) && !done.has(p.index)) ? 'missLine' : ''} ${parts.length ? '' : 'scaffold'}" data-line="${n}"><span>${n + 1}</span><code>${code}</code></div>`;
     })
     .join('');
 }
@@ -300,18 +376,30 @@ function fileName(slug, lang) {
 function reviewFiles(files, lang, log, index = files.length - 1) {
   modal(
     'Program files',
-    `<select aria-label="Program file" id="filePicker">${files.map((f, i) => `<option value="${i}" ${i === index ? 'selected' : ''}>${i + 1}. ${find(f.slug).title} · ${f.complete ? 'Complete' : f.skipped ? 'Skipped' : 'In progress'}</option>`).join('')}</select>
+    `<select aria-label="Program file" id="filePicker">${files.map((f, i) => `<option value="${i}" ${i === index ? 'selected' : ''}>${i + 1}. ${find(f.slug).title} · ${solved(f) ? 'Complete' : (f.complete ? 'Auto-filled' : f.skipped ? 'Skipped' : 'In progress') + (f.missed ? ' · ' + f.missed + ' missed' : '')}</option>`).join('')}</select>
+ <button class="link" id="jumpMiss" hidden>Next missed block ↓</button>
  <div id="fileView" class="source" data-clarity-mask="true"></div>
- <p>Dots mark code you haven’t typed. Indentation and structural braces are automatic. These are reference solutions for a coding judge.</p>
+ <p>Underlined red code marked × was auto-filled after a miss and earned zero points. Dots mark unfinished code. Indentation and structural braces are automatic. These are reference solutions for a coding judge.</p>
  <a class="link" href="https://github.com/hassanraza-ai/fun_coding/tree/main/programs" target="_blank" rel="noopener noreferrer">Solution credits &amp; MIT licenses</a>
  <button class="primary full" id="backFromFiles">${game ? 'Resume' : 'Close'}</button>`,
   );
   dialog.classList.add('review');
   $('#filePicker').onchange = () => {
     const i = +$('#filePicker').value;
+    $('#jumpMiss').textContent = 'Next missed block ↓';
     $('#fileView').innerHTML = fileHTML(files[i], i, lang, log);
     $('#fileView').scrollTop = 0;
     $('#fileView').scrollLeft = 0;
+    const marks = all('#fileView .autoFill');
+    $('#jumpMiss').hidden = !marks.length;
+    let selected = 0;
+    $('#jumpMiss').onclick = () => {
+      marks.forEach((m) => m.classList.remove('atMiss'));
+      marks[selected].classList.add('atMiss');
+      marks[selected].scrollIntoView({ block: 'center', inline: 'center' });
+      $('#jumpMiss').textContent = 'Miss ' + (selected + 1) + ' of ' + marks.length + ' · Next ↓';
+      selected = (selected + 1) % marks.length;
+    };
   };
   $('#filePicker').onchange();
   $('#backFromFiles').onclick = dismiss;
@@ -326,16 +414,17 @@ function editor() {
   const showingCompleted =
     previous?.complete &&
     !game.current.cleared &&
+    !game.current.missed &&
     game.elapsed - previous.end < 1.5 &&
     !active.progress &&
     !game.target;
   const index = game.files.length - (showingCompleted ? 2 : 1);
   const file = game.files[index];
   const focus = showingCompleted
-    ? game.log.findLast((e) => e.file === index && e.status === 'cleared')
+    ? game.log.findLast((e) => e.file === index && ['cleared', 'missed'].includes(e.status))
     : active;
 
-  const key = [index, game.cleared, active.id, prefs.syntax].join(':');
+  const key = [index, game.missed, game.cleared, active.id, prefs.syntax].join(':');
   if (el.dataset.key === key) return;
   const changed = el.dataset.file !== String(index);
   el.dataset.key = key;
@@ -343,24 +432,36 @@ function editor() {
   const lang = game.config.language;
   const source = $('#liveCode');
   const total = find(file.slug).program(lang).tasks.length;
-  $('#editorTitle').textContent = (showingCompleted ? '✓ ' : '') + find(file.slug).title;
+  $('#editorTitle').textContent =
+    (showingCompleted ? (file.missed ? 'Auto-filled · ' : '✓ ') : '') + find(file.slug).title;
   $('#filename').textContent = fileName(file.slug, lang);
-  $('#editorCount').textContent = file.cleared + ' / ' + total;
+  $('#editorCount').textContent =
+    file.cleared + ' / ' + total + (file.missed ? ' · × ' + file.missed : '');
+  $('#editorCount').classList.toggle('withMiss', !!file.missed);
   $('#editorBar').style.width = (100 * file.cleared) / total + '%';
-  $('#completedCount').textContent = game.files.filter((f) => f.complete).length + ' solved';
-  $('#lineNumber').textContent = showingCompleted ? 'Complete' : 'Ln ' + (active.line + 1);
+  $('#completedCount').textContent = game.files.filter(solved).length + ' solved';
+  $('#lineNumber').textContent = showingCompleted
+    ? file.missed
+      ? 'Auto-filled'
+      : 'Complete'
+    : 'Ln ' + (active.line + 1);
   if (
     changed ||
-    source.dataset.score !== String(game.cleared) ||
+    source.dataset.score !== String(game.cleared + game.missed) ||
     source.dataset.syntax !== String(prefs.syntax)
   ) {
     source.innerHTML = fileHTML(file, index, lang, game.log);
-    source.dataset.score = game.cleared;
+    source.dataset.score = game.cleared + game.missed;
     source.dataset.syntax = prefs.syntax;
-    const last = game.log.findLast((item) => item.file === index && item.status === 'cleared');
+    const last = game.log.findLast(
+      (item) => item.file === index && ['cleared', 'missed'].includes(item.status),
+    );
     if (last && prefs.motion)
       source.children[last.line].animate(
-        [{ background: '#156253' }, { background: 'transparent' }],
+        [
+          { background: last.status === 'missed' ? '#82324a' : '#156253' },
+          { background: 'transparent' },
+        ],
         520,
       );
   }
@@ -368,14 +469,19 @@ function editor() {
   const row = source.children[focus.line];
   if (!showingCompleted) row.classList.add('currentLine');
   source.scrollTop = row.offsetTop - source.clientHeight * 0.45;
-  source.scrollLeft = Math.max(0, focus.column * 8 - source.clientWidth * 0.28);
+  const unit = parseFloat(getComputedStyle(row.querySelector('code')).fontSize) * 0.6;
+  source.scrollLeft = Math.max(
+    0,
+    (focus.column + focus.text.length) * unit + 64 - source.clientWidth,
+  );
 }
 function resetRound() {
   if (!game) return;
+  const extras = game.config;
   const mode = game.config.path,
     order = game.order;
   stop();
-  start(mode, order);
+  start(mode, order, extras);
 }
 function skipProgram() {
   if (!advance()) return;
@@ -488,6 +594,7 @@ function navigate(dest) {
     transition(false);
     controls();
   }
+  if (dest === 'train') training();
   if (dest === 'stats') stats();
   if (dest === 'challenges') library();
   window.scrollTo(0, 0);
@@ -514,6 +621,12 @@ function preview() {
   const items = choices.length
     ? [3, 1, 2, 4, 0].map((i) => choices[i % choices.length])
     : defaults[config.language];
+  if (arcadeModes.includes(prefs.path)) {
+    const example =
+      choices.find((s) => s.length >= 10 && s.length <= 15) || defaults[config.language][2];
+    $('#drops').innerHTML = showcase(prefs.path, example, syntax);
+    return;
+  }
   const small = $('#arena').clientWidth < 670;
   const spots = small
     ? [
@@ -541,7 +654,7 @@ function preview() {
 }
 window.addEventListener('resize', preview);
 function updateHud() {
-  const left = Math.ceil(config.duration - (game?.elapsed || 0));
+  const left = Math.ceil((game?.config.duration || config.duration) - (game?.elapsed || 0));
   const data = {
     time: clock(left),
     score: count(game?.score || 0),
@@ -550,27 +663,40 @@ function updateHud() {
     speed: game ? speed(game.correct, game.elapsed) : 0,
   };
   $('#clock').classList.toggle('urgent', left <= 10);
+  const pace = game?.config.pace || prefs.pace;
+  const line = $('#paceMeter');
+  if (line.dataset.wpm !== String(data.speed) || line.dataset.pace !== String(pace)) {
+    line.dataset.wpm = data.speed;
+    line.dataset.pace = pace;
+    line.style.setProperty('--pace', Math.min(100, (100 * data.speed) / pace) + '%');
+    line.classList.toggle('ahead', data.speed >= pace);
+    $('#paceValue').textContent = '/' + pace;
+    line.parentElement.title = pace + ' WPM goal · edit in Train';
+  }
   for (const [id, value] of Object.entries(data)) {
     const el = $('#' + id);
     if (el.textContent !== String(value)) el.textContent = value;
   }
 }
-function start(mode = prefs.path, order) {
+function start(mode = prefs.path, order, extras = {}) {
   if (game) return;
   closeMenus();
   dialog.close();
   navigate('play');
   transition(true);
-  game = new Round({ ...config, path: mode }, order || plan(config, routeDone(config.route)));
+  const settings = { ...config, pace: prefs.pace, ...extras, path: mode };
+  game = new Round(settings, order || plan(settings, routeDone(settings.route, settings.language)));
+  $('#release').innerHTML = 'Switch <kbd>Tab</kbd>';
   paused = false;
   $('#roundInfo').innerHTML =
-    `<span>${nameOf(config)} <small> · ${config.language} · ${config.level} · ${game.config.path}</small></span><div class="sessionActions"><button id="reset" title="Reset session" class="btn">${icon('rotate-ccw')}Reset</button>${!config.slug ? '<button class="btn" id="skip" title="Next program">' + icon('skip-forward') + 'Next</button>' : ''}<button id="pause" class="btn">${icon('pause')}Pause <kbd>Esc</kbd></button></div>`;
+    `<span>${nameOf(settings)} <small> · ${settings.language} · ${settings.level} · ${game.config.path}</small></span><div class="sessionActions"><button id="reset" title="Reset session" class="btn">${icon('rotate-ccw')}Reset</button>${!settings.slug ? '<button class="btn" id="skip" title="Next program">' + icon('skip-forward') + 'Next</button>' : ''}<button id="pause" class="btn">${icon('pause')}Pause <kbd>Esc</kbd></button></div>`;
   $('#pause').onclick = pause;
   $('#reset').onclick = resetRound;
   if ($('#skip')) $('#skip').onclick = skipProgram;
   $('#review').onclick = () => {
     pause();
-    if (game) reviewFiles(game.files, config.language, game.log, Number($('#editor').dataset.file));
+    if (game)
+      reviewFiles(game.files, game.config.language, game.log, Number($('#editor').dataset.file));
   };
   input.value = '';
   input.focus({ preventScroll: true });
@@ -619,6 +745,11 @@ function drawStage() {
   const mode = game.mode;
   if (!waveModes.includes(mode)) return;
   const first = game.live[0];
+  if (arcadeModes.includes(mode)) {
+    $('#release').hidden = mode !== 'Mosaic';
+    drawArcade(stage, game, esc, prefs.motion);
+    return;
+  }
   const id = game.wave + '-' + game.waveLeft + '-' + game.files.length;
   if (stage.dataset.id !== id) {
     stage.dataset.id = id;
@@ -652,6 +783,16 @@ function drawStage() {
     stage.classList.toggle('doubled', mode === 'Surge' && ratio >= 0.5);
   }
 }
+$('#stage').onclick = (e) => {
+  const b = e.target.closest('button');
+  if (!b || !advance() || !b.isConnected || $('#stage').dataset.id !== game.mode + game.live[0].id)
+    return;
+  if (b.hasAttribute('data-tile')) game.selectTile(+b.dataset.tile);
+  else if (b.matches('.peek')) game.switch();
+  updateDrops();
+  guide();
+  input.focus({ preventScroll: true });
+};
 $('#drops').onclick = (e) => {
   const chip = e.target.closest('.falling');
   if (!chip || !advance()) return;
@@ -683,16 +824,24 @@ function updateDrops() {
         { Pulse: 'pulse', Volley: 'fan', Relay: 'relay' }[game.mode] || entrance();
       root.append(chip);
     }
-    const key = [active, entry.progress, prefs.syntax].join();
+    const hidden = memoryHidden(entry, game.elapsed);
+    const key = [active, entry.progress, hidden, prefs.syntax].join();
     if (chip.dataset.key !== key) {
-      chip.innerHTML =
-        entry.progress || active
-          ? `<b>${esc(entry.text.slice(0, entry.progress))}</b>${esc(entry.text.slice(entry.progress))}`
-          : syntax(entry.text);
+      chip.innerHTML = entry.tiles
+        ? esc(tileText(entry))
+        : hidden
+          ? '<b>' +
+            esc(entry.text.slice(0, entry.progress)) +
+            '</b>' +
+            '•'.repeat(entry.text.length - entry.progress)
+          : entry.progress || active
+            ? `<b>${esc(entry.text.slice(0, entry.progress))}</b>${esc(entry.text.slice(entry.progress))}`
+            : syntax(entry.text);
       chip.dataset.key = key;
     }
     const classes =
       'chip falling' +
+      (hidden ? ' covered' : '') +
       (game.mode === 'Portals' && prefs.motion ? ' portal' : '') +
       (active ? ' active' : '') +
       (progress > 0.78 ? ' danger' : '');
@@ -724,7 +873,7 @@ function updateDrops() {
             : prefs.motion && !portals
               ? 10 + vertical * 76
               : 15 + entry.slot * 29;
-    chip.style.top = y + '%';
+    chip.style.top = (arcadeModes.includes(path) ? (path === 'Memory' ? 42 : 74) : y) + '%';
     chip.style.setProperty(
       '--dx',
       prefs.motion && path === 'Drift' ? 12 * Math.sin(2 * Math.PI * progress) + '%' : '0%',
@@ -735,6 +884,25 @@ function updateDrops() {
 }
 function guide() {
   const target = game.target;
+  if (target?.tiles) {
+    const t = target.tiles[target.tile];
+    $('#guide').innerHTML =
+      '<b>' +
+      esc(t.text.slice(0, t.progress)) +
+      '</b><span>' +
+      esc(t.text.slice(t.progress).replaceAll(' ', '·')) +
+      '</span>';
+    return;
+  }
+  if (target?.mode === 'Memory') {
+    $('#guide').innerHTML =
+      '<b>' +
+      esc(target.text.slice(0, target.progress)) +
+      '</b><span>' +
+      '•'.repeat(target.text.length - target.progress) +
+      '</span>';
+    return;
+  }
   $('#guide').innerHTML = target
     ? `<b>${esc(target.text.slice(0, target.progress))}</b><span>${esc(target.text.slice(target.progress))}</span>`
     : game.live.length === 1
@@ -762,7 +930,10 @@ function advance() {
   }
   if (game.saves > saves) feedback('Shield saved you!', true);
   if (game.missed > missed) {
-    feedback('Missed!');
+    feedback(
+      (game.missed - missed > 1 ? game.missed - missed + ' missed' : 'Missed') +
+        ' · auto-filled · 0 pts',
+    );
     fx.missed();
     guide();
   }
@@ -777,14 +948,18 @@ function tick() {
 function type(key) {
   if (!advance()) return;
   const before = game.score;
-  const candidate = game.target || game.live.find((e) => e.text[e.progress] === key);
+  const candidate = game.target || game.live.find((e) => expected(e) === key);
   const activeChip = candidate && $('#drop' + candidate.id);
   const result = game.type(key);
   if (result === 'hit' || result === 'cleared') fx.hit();
   if (result === 'error') {
     const target = game.target;
-    const expected = target?.text[target.progress];
-    feedback(expected ? 'Type ' + (expected === ' ' ? 'Space' : expected) : 'Wrong key');
+    const want = target && expected(target);
+    feedback(
+      want && !memoryHidden(target, game.elapsed)
+        ? 'Type ' + (want === ' ' ? 'Space' : want)
+        : 'Wrong key',
+    );
     $('#typing').animate([{ background: '#712c42' }, { background: '#13141e' }], 250);
     if (prefs.motion && activeChip)
       activeChip.animate([{ translate: '-4px' }, { translate: '4px' }, { translate: '0' }], 135);
@@ -792,10 +967,20 @@ function type(key) {
   } else if (result === 'cleared') {
     feedback((game.waveClears === 3 ? 'Trio! ' : '') + '+' + (game.score - before), true);
     fx.clear(activeChip, game.streak);
-    if (game.current.complete) {
+    const last = game.log.findLast((e) => e.status === 'cleared');
+    if (last?.bonus && arcadeModes.includes(game.mode))
+      feedback(
+        { Race: 'Race won', Memory: 'Perfect recall', Boss: 'Knockout' }[game.mode] +
+          ' · +' +
+          last.points,
+        true,
+      );
+    if (solved(game.current)) {
       feedback('Program complete!', true);
       fx.finish();
     }
+    if (game.current.complete && game.current.missed)
+      feedback('File finished · ' + game.current.missed + ' missed');
     if (prefs.motion) {
       $('#score').animate([{ scale: '1.18', color: '#ffcb59' }, { scale: '1' }], 250);
       $('#streak').animate([{ scale: '1.22', color: '#ff7944' }, { scale: '1' }], 300);
@@ -881,12 +1066,14 @@ window.addEventListener('blur', () => {
 });
 function modal(title, html) {
   dialog.classList.remove('review');
+  dialog.scrollTop = 0;
   dialog.innerHTML = `<div class="row"><h2 id="modalTitle">${title}</h2><button aria-label="Close" id="close">${icon('x')}</button></div>${html}`;
   $('#close').onclick = dismiss;
   if (!dialog.open) dialog.showModal();
 }
 function dismiss() {
   dialog.close();
+  if (page === 'train') training();
   if (paused && game) resume();
 }
 dialog.oncancel = (e) => {
@@ -907,7 +1094,7 @@ function pause() {
   input.blur();
   modal(
     'Game paused',
-    `<p>${describe(config)}</p>
+    `<p>${describe(game.config)}</p>
     <button class="primary full" id="resume">${icon('play')} Resume</button>
     <div class="line"><button class="btn" id="restart">${icon('rotate-ccw')} Restart</button><button class="btn" id="quit">Quit round</button></div>
     <small>Restarting or quitting discards this round.</small>`,
@@ -966,14 +1153,15 @@ $('#help').onclick = () => {
     'How to play',
     `
     <h3>1. Pick a round</h3><p>Choose Random for shuffled programs, Roadmap for a guided sequence, or a single drill from Challenges. Use the clock menu for presets or a custom countdown. One timer covers the entire session. The base timer is 16 seconds on Easy, 11 on Normal or 7 on Hard.</p>
-    <h3>Choose a game mode</h3><p>Remix cycles through the four ring modes, Volley and Relay. You can also play one mode at a time or try Rain, Drift, Rise and Portals with the base timer.</p>
+    <h3>Choose a game mode</h3><p>Remix cycles through ten games. Mosaic accepts shuffled tiles in any order, Memory hides the text, Race pits you against a pace car and Boss rewards defeating a guardian. Tap a tile or press Tab to switch tiles. Tab also reveals hidden code in Memory. You can also play one mode at a time or try Rain, Drift, Rise and Portals with the base timer.</p>
     <p><b>Pulse</b> starts at 65% of the base time. Each correct key restores 0.25 seconds up to the starting limit. <b>Orbit</b> rewards every four clean keys with 1.5 seconds. <b>Shield</b> consumes a charge at timeout to give you another full ring. Perfect clears replenish up to two charges. <b>Surge</b> doubles character points for clearing in the first half of a ring.</p><p><b>Volley</b> gives three snippets one shared timer at 160% of the base time. <b>Relay</b> queues three in order, each with 80% of the base time. Clear all three in either mode to earn 50 bonus points.</p>
     <h3>2. Catch the code</h3><p>Watch the ring or the bar under each snippet. Type any snippet’s first character to lock on. Match case, spaces and punctuation. Correct keys turn green. A wrong key counts immediately and leaves your place unchanged. Just type the right character next.</p>
     <p>When several snippets are live, tap one or use <kbd>Tab</kbd> or Switch to change targets without losing progress. Press <kbd>Esc</kbd> or Pause to take a break. With reduced motion, the bar under each snippet shows its remaining time.</p>
-    <p>Cleared targets fill the editor. Long lines arrive in parts, and missed targets return. Complete the file to advance or use Next to skip. Expand the editor to review files and pause both timers. Reset discards the current session and restarts the same sequence.</p>
+    <p>Cleared targets fill the editor. Long lines arrive in parts, and missed targets fill in automatically. An × and red underline mark them in Files. They earn zero points, XP or stars. Only fully typed files count as solved. Complete the file to advance or use Next to skip. Expand the editor to review files and pause both timers. Reset discards the current session and restarts the same sequence.</p>
     <h3>3. Build a streak</h3><p>Clear a snippet for 10 points per character and 5 bonus points for each previous clear in your streak, up to 50 extra. Wrong keys and dropped snippets reset the streak. Code still in the air at the buzzer doesn’t count as missed.</p>
     <h3>4. Earn stars</h3><p>Open Challenges for the topic map. Clear one, three or all target positions of a problem in one language to earn one, two or three stars. Each clear gives XP toward the next level.</p>
-    <h3>5. Review your run</h3><p>WPM counts five correct characters as one word. Accuracy measures correct keys divided by all attempts. You’re practicing typing, so code is never executed.</p>
+    <h3>5. Train</h3><p>Open Train to set pace and daily goals, play your saved list, review mistakes, train specific keys or study without a deadline. Only timed games earn points. A daily win requires a fully typed file.</p>
+    <h3>6. Review your run</h3><p>WPM counts five correct characters as one word. Accuracy measures correct keys divided by all attempts. You’re practicing typing, so code is never executed.</p>
     <button class="primary full" id="gotIt">Got it</button>`,
   );
   $('#gotIt').onclick = dismiss;
@@ -997,7 +1185,7 @@ $('#settings').onclick = () => {
     <label class="row option">Volume <input type="range" min="0" max="100" id="pref-volume" value="${prefs.volume}"></label>
     ${[
       ['path', 'Game mode', ['Remix', ...waveModes, ...paths]],
-      ['world', 'Scene', ['Sunset', 'Moonlight', 'Jade', 'Arcade']],
+      ['world', 'Scene', worlds],
       ['size', 'Code size', ['Compact', 'Regular', 'Large']],
     ]
       .map(
@@ -1005,7 +1193,7 @@ $('#settings').onclick = () => {
           `<label class="row option">${title}<select id="pref-${key}">${opts.map((o) => `<option ${prefs[key] === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`,
       )
       .join('')}
-    <p>Remix rotates through six modes. Mode changes apply next round. Turn motion off to keep targets still.</p>
+    <p>Set your pace and daily goals in Train. Remix rotates through ten modes. Mode changes apply next round. Turn motion off to keep targets still.</p>
     <button class="primary full" id="done">Done</button>`,
   );
   all('#dialog input,#dialog select').forEach(
@@ -1207,9 +1395,25 @@ function details(c) {
       .lines.map((l) => syntax(l.raw))
       .join('\n')}</pre></details>
     <details><summary>Typing targets · ${lines.length}/${c.snippets[config.language].length} cleared</summary><div class="lines">${c.snippets[config.language].map((s, i) => `<code>${lines.includes(i) ? '✓ ' : '· '}${syntax(s)}</code>`).join('')}</div></details>
+    <div class="line actionsStudy"><button id="saveProblem" class="btn"></button><button class="btn" id="study">${icon('book-open')} Untimed</button></div>
     <button class="primary full" id="drill">${icon('gamepad-2')} Practice this challenge</button>
     <a class="link" target="_blank" rel="noopener noreferrer" href="https://leetcode.com/problems/${c.slug}/">Open on LeetCode ${icon('arrow-right')}</a>`,
   );
+  const labelSaved = () => {
+    const saved = bookmarks.includes(c.slug);
+    $('#saveProblem').innerHTML =
+      icon(saved ? 'check' : 'book-marked') + (saved ? 'Saved' : 'Save problem');
+    $('#saveProblem').setAttribute('aria-pressed', saved);
+  };
+  labelSaved();
+  $('#saveProblem').onclick = () => {
+    bookmarks = bookmarks.includes(c.slug)
+      ? bookmarks.filter((s) => s !== c.slug)
+      : [...bookmarks, c.slug];
+    save('saved', bookmarks);
+    labelSaved();
+  };
+  $('#study').onclick = () => study(c);
   $('#drill').onclick = () => drill(c.slug);
 }
 const metrics = (pairs) =>
@@ -1361,7 +1565,7 @@ function stats() {
     $('#clear').onclick = () => {
       modal(
         'Clear history?',
-        `<p>This permanently removes the saved rounds, stars, XP and all statistics from this browser.</p><div class="line"><button id="cancel" class="btn">Cancel</button><button class="btn" id="confirm">Clear history</button></div>`,
+        `<p>This permanently removes the saved rounds, review queue, achievements, stars, XP and all statistics from this browser.</p><div class="line"><button id="cancel" class="btn">Cancel</button><button class="btn" id="confirm">Clear history</button></div>`,
       );
       $('#cancel').onclick = dismiss;
       $('#confirm').onclick = () => {
@@ -1390,6 +1594,7 @@ function report(r) {
     .filter((item) => item.errors || item.status === 'missed')
     .sort((a, b) => b.errors - a.errors)[0];
   const sample = addRound(fresh(), r);
+  const retrySet = mistakes(r);
   const groups = sample.topics;
   for (const [slug, problem] of Object.entries(sample.problems)) {
     const group = groups[find(slug).topic];
@@ -1426,6 +1631,11 @@ function report(r) {
     <p>${describe(r.config)} · ${r.config.path || 'Rain'} · ${stamp(r)} ${r.personalBest ? '<em>New best!</em>' : ''}</p>
     ${!storageOK ? '<p>Storage unavailable. Save this page before leaving if you need a copy.</p>' : ''}
     <article class="panel recap"><div class="row"><h2>${sample.flawless ? 'Perfect round!' : r.cleared ? quantity(r.cleared, 'snippet') + ' cleared' : 'Keep practicing'}</h2><div class="earned">${r.xp === undefined ? 'Archived round' : '+' + xp + ' XP'} ${r.stars ? ' · +' + r.stars + ' ★' : ''} ${r.newLevel ? ' · Level ' + r.newLevel + '!' : ''}</div></div><p>${delta}</p>${quality(sample)}</article>
+    <div class="practiceRow">${retrySet.length ? `<button class="btn" id="retrySet">${icon('target')}Retry ${quantity(retrySet.length, 'block')}</button>` : ''}
+    ${r.config.pace ? `<span>${r.wpm >= r.config.pace ? '✓ Pace reached' : 'Target ' + r.config.pace + ' WPM'} · ${Math.abs(r.wpm - r.config.pace)} WPM ${r.wpm >= r.config.pace ? 'ahead' : 'behind'}</span>` : ''}
+    ${r.missed && r.hits ? `<span class="bad">× ${r.missed} missed · Auto-filled for 0 points</span>` : ''}
+    ${r.victories ? `<span>${quantity(r.victories, 'boss', 'bosses')} defeated</span>` : ''}
+    ${r.config.dailyDay != null && r.files.some(solved) ? '<span>✓ Daily solved</span>' : ''}</div>
     ${metrics([
       ['Score', count(r.score)],
       ['WPM', r.wpm],
@@ -1450,11 +1660,12 @@ function report(r) {
     ${cleared.length ? 'You cleared snippets in ' + (sum / cleared.length).toFixed(2) + 's on average.' : 'No snippets cleared yet.'}</p>
     ${cleared.length ? `<div class="timingRow"><strong>Fastest</strong> <code>${esc(cleared[0].text)}</code><b>${(cleared[0].end - cleared[0].start).toFixed(2)}s</b></div>` : ''}
     ${cleared.length > 1 ? `<div class="timingRow"><strong>Slowest</strong> <code>${esc(cleared.at(-1).text)}</code><b>${(cleared.at(-1).end - cleared.at(-1).start).toFixed(2)}s</b></div>` : ''}</article>
-    ${r.files ? `<div class="row programResults panel"><div><h3>${quantity(r.files.filter((f) => f.complete).length, 'program')} completed</h3><small>${r.files.filter((f) => f.skipped).length} skipped · ${r.files.filter((f) => !f.complete && !f.skipped).length} in progress</small></div><button class="btn" id="reopen">${icon('code-xml')}View files</button></div>` : ''}
+    ${r.files ? `<div class="row programResults panel"><div><h3>${quantity(r.files.filter(solved).length, 'program')} completed</h3><small>${r.files.filter((f) => f.complete && f.missed).length} auto-filled · ${r.files.filter((f) => f.skipped).length} skipped · ${r.files.filter((f) => !f.complete && !f.skipped).length} in progress</small></div><button class="btn" id="reopen">${icon('code-xml')}View files</button></div>` : ''}
     ${topicRows(groups, true)}
     <h2>Snippet breakdown</h2><p>Times run from appearance to clear or drop. Unfinished snippets at the end are marked “remaining” and carry no penalty.</p>
     <div class="panel scroll"><table><thead><tr><th>Code</th><th>Mode</th><th>Challenge</th><th>Result</th><th>Keys</th><th>Errors</th><th>Time</th><th>Points</th></tr></thead><tbody>
     ${r.log.map((item) => `<tr><td><code>${syntax(item.text)}</code></td><td>${item.mode || r.config.path || 'Rain'}</td><td><button class="link" data-drill="${item.slug}">${find(item.slug).title}</button></td><td class="${item.status}">${item.status}</td><td>${item.progress}/${item.text.length}</td><td>${item.errors}</td><td>${((item.end ?? duration) - item.start).toFixed(1)}s</td><td>${item.points}${item.bonus ? ' (bonus)' : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  if (retrySet.length) $('#retrySet').onclick = () => workout('Retry mistakes', retrySet);
   if (r.files)
     $('#reopen').onclick = () =>
       reviewFiles(
@@ -1468,9 +1679,13 @@ function report(r) {
       );
   attachPractice(language);
   $('#again').onclick = () => {
-    const { path, ...rest } = r.config;
-    Object.assign(config, defaults, rest);
-    start(Object.hasOwn(modes, path) ? path : prefs.path);
+    const { path, playlist, dailyDay, pace, motion, ...rest } = r.config;
+    if (!playlist && dailyDay == null) Object.assign(config, defaults, rest);
+    start(Object.hasOwn(modes, path) ? path : prefs.path, undefined, {
+      ...rest,
+      playlist,
+      dailyDay,
+    });
   };
   if (trouble) $('#retry').onclick = () => drill(trouble.slug, language);
   all('[data-drill]').forEach((b) => (b.onclick = () => drill(b.dataset.drill, language)));
@@ -1486,4 +1701,215 @@ function report(r) {
         };
   });
 }
+let bookmarks = read('saved', []).filter((s) => bySlug.has(s));
+const keyName = (k) => (k === ' ' ? 'Space' : k);
+function pickWorld() {
+  modal(
+    'Choose a theme',
+    `<div id="themes">${worlds.map((w) => `<button data-scene="${w}" aria-pressed="${w === prefs.world}"><span>${scene(w)}</span>${w}${prefs.world === w ? icon('check') : ''}</button>`).join('')}</div>`,
+  );
+  all('[data-scene]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        prefs.world = b.dataset.scene;
+        preferences();
+        dismiss();
+        sessionBar();
+      }),
+  );
+}
+function playDaily() {
+  const date = dayNumber(),
+    c = daily(date);
+  modal(
+    'Daily challenge',
+    `<p>${new Date().toLocaleDateString(undefined, { dateStyle: 'long' })} · ${profile.dailyWins?.[date] ? 'Solved ✓' : 'New problem every day'}</p>
+ <h3>${c.title}</h3><small>${c.topic} · ${c.tier}</small><p>${esc(c.task)}</p>
+ <p>Finish one full file without a missed block to earn today's check. Try as many times as you like.</p>
+ <small>${config.language} · ${prefs.path} · ${config.level} · ${clock(config.duration)}</small>
+ <button class="primary full" id="runDaily">${icon('play')}Play daily</button><button class="btn full" id="dailyStudy">Study without a timer</button>`,
+  );
+  $('#runDaily').onclick = () =>
+    start(prefs.path, [c.slug], { dailyDay: date, slug: c.slug, topic: '', route: '' });
+  $('#dailyStudy').onclick = () => study(c);
+}
+function study(c) {
+  workout(
+    c.title,
+    c.program(config.language).tasks.map((t) => card(c.slug, t.index, config.language)),
+  );
+}
+// Unscored, locally checked practice. Typed input is discarded on every key.
+function workout(name, items) {
+  if (!items.length) return;
+  let i = 0,
+    n = 0,
+    errors = 0,
+    clean = 0,
+    correct = 0,
+    wrong = 0;
+  modal(name, `<p>Untimed · ${items[0].language} · No score or XP</p><div id="workout"></div>`);
+  const root = $('#workout');
+  function next() {
+    if (i === items.length) {
+      root.innerHTML = `<h3>Practice complete</h3><p>${clean} of ${i} blocks error-free · ${percentOf(correct, correct + wrong)} accuracy · ${quantity(wrong, 'error')}</p><button class="btn full" id="redo">Repeat set</button><button class="primary full" id="endWorkout">Done</button>`;
+      $('#redo').onclick = () => workout(name, items);
+      $('#endWorkout').onclick = dismiss;
+      $('#endWorkout').focus();
+      return;
+    }
+    const c = items[i],
+      problem = find(c.slug),
+      line = problem.program(c.language).tasks[c.index].line;
+    root.innerHTML = `<div class="row"><strong>${problem.title}</strong><small>${i + 1}/${items.length}</small></div>
+    ${meter(i, items.length)}<p>Line ${line + 1} · Type the highlighted code</p>
+    <div class="studyBox"><code id="exercise"></code><input aria-label="Type this block" id="exerciseInput" autocapitalize="off" autocomplete="off" spellcheck="false" autocorrect="off" data-clarity-mask="true"></div>
+    <p id="exerciseHint" role="status">Match spaces, punctuation and case.</p>`;
+    const field = $('#exerciseInput');
+    const paint = () =>
+      ($('#exercise').innerHTML =
+        '<b>' +
+        esc(c.text.slice(0, n)) +
+        '</b><u>' +
+        esc(c.text[n] || '') +
+        '</u>' +
+        esc(c.text.slice(n + 1)));
+    function press(key) {
+      if (key !== c.text[n]) {
+        wrong++;
+        errors++;
+        fx.wrong();
+        $('#exerciseHint').textContent = 'Expected ' + keyName(c.text[n]) + ' · Try again';
+        return;
+      }
+      correct++;
+      n++;
+      fx.hit();
+      $('#exerciseHint').textContent = wrong ? quantity(wrong, 'error') : 'Keep going!';
+      if (n < c.text.length) {
+        paint();
+        return;
+      }
+      if (!errors) clean++;
+      grade(profile, c, !errors);
+      save('progress', profile);
+      fx.clear($('#exercise'), clean);
+      i++;
+      n = errors = 0;
+      next();
+    }
+    field.onkeydown = (e) => {
+      if (e.key.length === 1 && !e.metaKey && !e.altKey && !e.ctrlKey && !e.isComposing) {
+        e.preventDefault();
+        if (!e.repeat) press(e.key);
+      }
+    };
+    field.oninput = (e) => {
+      field.value = '';
+      if (e.inputType === 'insertText' && e.data?.length === 1) press(e.data);
+    };
+    field.onpaste = field.ondrop = (e) => e.preventDefault();
+    paint();
+    field.focus();
+  }
+  next();
+}
+function goalForm() {
+  modal(
+    'Practice goals',
+    `<p>Your pace target sets the orange car’s speed in Race and the marker under live WPM in every mode.</p>
+  <form id="goalForm"><div class="timeFields">
+  <label>Target WPM<input id="paceGoal" type="number" min="5" max="250" value="${prefs.pace}" required></label>
+  <label>Minutes per day<input id="dayGoal" type="number" min="1" max="180" value="${prefs.goal}" required></label></div>
+  <button class="primary full">Save goals</button></form>`,
+  );
+  $('#goalForm').onsubmit = (e) => {
+    e.preventDefault();
+    prefs.pace = Number($('#paceGoal').value);
+    prefs.goal = Number($('#dayGoal').value);
+    preferences();
+    dismiss();
+    if (page === 'train') training();
+  };
+}
+function training() {
+  const today = dayNumber(),
+    lang = config.language;
+  const { days, seconds, streak } = activity(profile);
+  const deck = reviews(profile, lang),
+    due = deck.filter((x) => x.due <= today);
+  const keys = accuracyKeys(profile, lang);
+  const weak = keys
+    .filter((k) => k.bad)
+    .slice(0, 3)
+    .map((k) => k.key);
+  const badges = trophies(profile);
+  const recent = history.find((r) => r.config.language === lang && mistakes(r).length);
+  const missed = recent ? mistakes(recent) : [];
+  const dailyTask = daily();
+  const next = deck.find((c) => c.due > today);
+  const when = next ? quantity(next.due - today, 'day') : '';
+  const action = (id, txt, disabled = false) =>
+    `<button id="${id}" class="btn" ${disabled ? 'disabled' : ''}>${txt}${icon('arrow-right')}</button>`;
+  $('#other').innerHTML =
+    `<div class="row heading"><h1>Training room</h1><select aria-label="Practice language" id="trainLanguage">${languages.map((l) => `<option ${lang === l ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+ <div class="training">
+ <article class="panel today"><small>${icon('calendar-days')} DAILY CHALLENGE ${profile.dailyWins?.[today] ? ' · SOLVED ✓' : ''}</small><h2>${dailyTask.title}</h2>
+ <p>${dailyTask.topic} · ${dailyTask.tier} · ${lang}</p><button class="primary" id="todayPlay">${icon('play')} Play daily</button></article>
+ <article class="panel habit"><div class="row"><h2>Daily goal</h2><button class="link" id="goals">${icon('settings-2')} Edit goals</button></div>
+ <p>${clock(seconds)} / ${prefs.goal} min · ${prefs.pace} WPM target · ${streak}-day streak</p>
+ ${meter(Math.min(seconds, prefs.goal * 60), prefs.goal * 60)}
+ <div class="week">${Array.from({ length: 7 }, (_, i) => {
+   const d = today + i - 6,
+     time = days[d] || 0;
+   const date = new Date(d * 86400000);
+   return `<div class="${time >= prefs.goal * 60 ? 'met' : time ? 'activeDay' : ''}" title="${date.toISOString().slice(0, 10)} · ${clock(time)}"><small>${date.toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' })}</small><b>${time >= prefs.goal * 60 ? '✓' : time ? clock(time) : '–'}</b></div>`;
+ }).join('')}</div></article></div>
+ <h2 class="subhead">Practice in ${lang}</h2>
+ <div class="training blocks">
+ <article class="panel"><h3>${icon('history')} Spaced review</h3>
+ <p>${due.length} due now · ${deck.length} in queue${when ? ' · Next in ' + when : ''}. Review clean blocks after 1, 3 and 7 days. Errors bring them back today.</p>
+ ${action('dueNow', 'Review due blocks', !due.length)}</article>
+ <article class="panel"><h3>${icon('target')} Fix mistakes</h3><p>${missed.length ? quantity(missed.length, 'block') + ' from ' + stamp(recent) + '. Repeat exactly what you missed or mistyped.' : 'After a round with mistakes, those exact blocks appear here.'}</p>${action('fixLast', 'Retry mistakes', !missed.length)}</article>
+ <article class="panel"><h3>${icon('book-open')} Untimed practice</h3><p>Practice a whole program at your own speed. Choose any problem in Challenges or start here.</p>${action('untimed', 'Study ' + (config.slug ? 'selected file' : 'daily file'))}</article>
+ </div>
+ <article class="panel keyPanel"><div class="row"><h2>Key accuracy</h2>${action('keyDrill', 'Train weak keys', !weak.length)}</div>
+ <p>${weak.length ? 'Most errors on ' + weak.map((k) => '<kbd>' + esc(keyName(k)) + '</kbd>').join(' ') + '. Select a key for a focused drill.' : 'Type a timed round to see accuracy for each character. Select any key below to train it.'}</p>
+ <div class="keyGrid">${keys.map((k, i) => `<button data-key-index="${i}" class="${k.accuracy >= 95 ? 'steady' : k.accuracy >= 80 ? 'mid' : 'weak'}" title="${k.good} correct · ${k.bad} errors"><b>${esc(keyName(k.key))}</b><small>${k.accuracy}%</small></button>`).join('') || '<small>No recorded keys for this language yet.</small>'}</div></article>
+ <article class="panel shelf"><div class="row"><h2>Saved problems · ${bookmarks.length}</h2>${action('playSaved', 'Play saved', !bookmarks.length)}</div>
+ <p>Save a problem from Challenges. Play your collection in shuffled order with your current timer and game mode.</p>
+ <div class="savedList">${bookmarks.map((s) => `<div class="row"><button data-open="${s}">${find(s).title}</button><button data-unsave="${s}" aria-label="Remove ${find(s).title}">${icon('x')}</button></div>`).join('')}</div>
+ ${!bookmarks.length ? '<button data-page="challenges" class="link">Browse challenges →</button>' : ''}</article>
+ <h2 class="subhead">Achievements · ${badges.filter((b) => b[2] >= b[3]).length}/${badges.length}</h2><div class="training blocks badges">${badges.map(([title, hint, n, goal, mark]) => `<article class="panel ${n >= goal ? 'unlocked' : ''}"><h3>${icon(mark)}${title}</h3><p>${hint} · ${n >= goal ? 'Earned' : n + '/' + goal}</p>${meter(Math.min(n, goal), goal)}</article>`).join('')}</div>`;
+  $('#trainLanguage').onchange = (e) => {
+    config.language = e.target.value;
+    save('config', config);
+    training();
+  };
+  $('#todayPlay').onclick = playDaily;
+  $('#goals').onclick = goalForm;
+  $('#dueNow').onclick = () => workout('Spaced review', due);
+  $('#fixLast').onclick = () => workout('Retry mistakes', missed);
+  $('#untimed').onclick = () => study(find(config.slug) || dailyTask);
+  $('#keyDrill').onclick = () => workout('Weak key workout', keyLesson(lang, weak));
+  all('[data-key-index]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        const k = keys[b.dataset.keyIndex];
+        workout('Practice ' + esc(keyName(k.key)), keyLesson(lang, [k.key]));
+      }),
+  );
+  all('[data-open]').forEach((b) => (b.onclick = () => details(find(b.dataset.open))));
+  all('[data-unsave]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        bookmarks = bookmarks.filter((s) => s !== b.dataset.unsave);
+        save('saved', bookmarks);
+        training();
+      }),
+  );
+  $('#playSaved').onclick = () =>
+    start(prefs.path, undefined, { playlist: [...bookmarks], topic: '', route: '', slug: '' });
+}
+
 navigate('play');
