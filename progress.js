@@ -1,4 +1,6 @@
 import { challenges, languages } from './challenges.js';
+import { solved } from './game.js';
+import { recordTraining } from './training.js';
 const lookup = new Map(challenges.map((c) => [c.slug, c]));
 export const mapRows = [
   ['Arrays', 'Strings', 'Math & bits'],
@@ -77,12 +79,13 @@ function summary() {
 }
 export function addRound(total, round) {
   const { language, duration } = round.config;
-  total.completed = (total.completed || 0) + (round.files?.filter((f) => f.complete).length || 0);
+  recordTraining(total, round);
+  total.completed = (total.completed || 0) + (round.files?.filter(solved).length || 0);
   if (round.config.route && round.files) {
     const routes = ((total.routes ||= {})[language] ||= {});
     const completed = (routes[round.config.route] ||= []);
     for (const file of round.files)
-      if (file.complete && !completed.includes(file.slug)) completed.push(file.slug);
+      if (solved(file) && !completed.includes(file.slug)) completed.push(file.slug);
   }
   const day = new Date(round.date);
   const key = [day.getFullYear(), day.getMonth() + 1, day.getDate()].join('-');

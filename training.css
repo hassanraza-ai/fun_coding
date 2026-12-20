@@ -1,0 +1,420 @@
+#sessionBar {
+  gap: 10px;
+}
+#daily {
+  margin-left: auto;
+  color: var(--gold);
+}
+#timerOptions {
+  margin-left: 0;
+}
+#chooseWorld {
+  color: #bdb6ea;
+}
+#sessionBar .routeHint {
+  max-width: 32%;
+  font-size: 12px;
+}
+#sessionBar .btn {
+  padding-inline: 12px;
+  font-size: 13px;
+}
+.top nav {
+  gap: clamp(14px, 2vw, 30px);
+}
+#paceValue {
+  font-size: 0.86em;
+  letter-spacing: 0;
+}
+.paceGoal {
+  position: relative;
+}
+#paceMeter {
+  position: absolute;
+  bottom: -6px;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--lilac) var(--pace), #444560 var(--pace));
+}
+#paceMeter.ahead {
+  background: var(--green);
+}
+.autoFill {
+  background: #6b273d;
+  color: #ffd4df;
+  text-decoration: underline dashed #ff8195;
+  text-underline-offset: 3px;
+  border-radius: 3px;
+}
+.sourceLine.missLine > span {
+  color: #ff869a;
+}
+.missLine > span:before {
+  content: '×';
+  margin-right: 2px;
+  font-weight: 800;
+}
+#editorCount {
+  font-size: 11px;
+}
+#editorCount.withMiss {
+  color: var(--red);
+}
+#studyTime {
+  margin: 4px 0;
+}
+.actionsStudy {
+  margin-top: 20px;
+}
+.actionsStudy button {
+  flex: 1;
+  padding-inline: 6px;
+}
+#saveProblem[aria-pressed='true'] {
+  color: var(--green);
+}
+.training {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.training .panel,
+.shelf,
+.keyPanel {
+  padding: 24px;
+  min-width: 0;
+}
+.today {
+  background:
+    radial-gradient(ellipse at top right, #41295799, transparent 68%),
+    linear-gradient(90deg, #171628fa, #181736ac),
+    url(assets/sunset.png) center/cover;
+}
+.today small,
+.blocks h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.today small {
+  color: #ffb877;
+  font-size: 11px;
+  letter-spacing: 0.11em;
+  font-weight: 700;
+}
+.today h2 {
+  margin: 14px 0 0;
+  overflow-wrap: anywhere;
+}
+.today p,
+.habit p {
+  margin: 8px 0 16px;
+}
+.today .primary {
+  height: 44px;
+  font-size: 15px;
+}
+.training h3,
+.keyPanel h2,
+.shelf h2,
+.habit h2 {
+  margin: 0;
+}
+.habit .row .link {
+  font-size: 13px;
+  margin: 0;
+}
+.habit .row .icon {
+  width: 15px;
+}
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 18px;
+}
+.week div {
+  padding: 8px 0;
+  text-align: center;
+  background: #242534;
+  border-radius: 8px;
+}
+.week small {
+  display: block;
+  font-size: 11px;
+}
+.week b {
+  font: 600 12px var(--mono);
+}
+.week .met,
+.week .activeDay {
+  background: #143933;
+  color: #6eefc0;
+}
+.week .activeDay {
+  background: #393151;
+  color: #d6b9ff;
+}
+h2.subhead {
+  margin: 30px 0 15px;
+}
+.training.blocks {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.blocks article {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.blocks h3 svg {
+  color: var(--lilac);
+}
+.blocks .btn {
+  margin-top: auto;
+  height: 38px;
+  font-size: 13px;
+}
+.badges .meter {
+  width: 100%;
+  margin-top: auto;
+}
+.badges .unlocked {
+  border-color: #705437;
+  background: linear-gradient(120deg, #2e241b, #1d1b22);
+}
+.unlocked h3 .icon,
+.unlocked h3 {
+  color: var(--gold);
+}
+.keyPanel,
+.shelf {
+  margin-top: 18px;
+}
+.practiceRow,
+.keyGrid,
+.savedList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.keyGrid button,
+.savedList .row {
+  padding: 7px 12px;
+  min-width: 48px;
+  background: #1e2133;
+  border: 1px solid #35394d;
+  border-radius: 9px;
+}
+.keyGrid button {
+  flex-direction: column;
+  gap: 0;
+  font: 500 16px var(--mono);
+}
+.keyGrid button small {
+  font-size: 11px;
+  color: inherit;
+}
+.keyGrid .steady {
+  color: #7df0c2;
+  background: #133732;
+}
+.keyGrid .mid {
+  color: #ffce8c;
+  background: #392b1d;
+}
+.keyGrid .weak {
+  color: #ff9eb3;
+  background: #422232;
+}
+.keyGrid button:hover,
+.savedList .row:hover {
+  border-color: currentColor;
+}
+.savedList .row button {
+  white-space: normal;
+  text-align: left;
+}
+.savedList .row button:hover {
+  color: var(--hot);
+}
+.savedList svg {
+  width: 16px;
+}
+.practiceRow {
+  margin: 12px 0;
+  align-items: center;
+  gap: 16px;
+  color: #c5c6d6;
+}
+.practiceRow button {
+  font-size: 13px;
+  color: #ffd1bd;
+}
+.studyBox {
+  position: relative;
+  padding: 20px 8px;
+  margin: 10px 0;
+  background: #12131e;
+  border: 2px solid var(--edge);
+  text-align: center;
+  border-radius: 10px;
+}
+.studyBox:focus-within {
+  border-color: var(--hot);
+}
+.studyBox code {
+  white-space: pre;
+  font-size: clamp(12px, 4vw, 20px);
+}
+.studyBox b {
+  color: var(--green);
+}
+.studyBox u {
+  color: #ffa370;
+  text-underline-offset: 4px;
+}
+.studyBox input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  opacity: 0;
+  font-size: 16px;
+  cursor: text;
+}
+#workout strong {
+  overflow-wrap: anywhere;
+}
+#workout small {
+  flex-shrink: 0;
+}
+@media (max-width: 1050px) {
+  #sessionBar .routeHint:not(.isRoute) {
+    display: none;
+  }
+  .top nav {
+    gap: 13px;
+  }
+  .training .panel,
+  .keyPanel,
+  .shelf {
+    padding: 18px;
+  }
+}
+@media (max-width: 930px) and (min-width: 801px) {
+  .top nav button .icon {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  #sessionBar:has(.isRoute) {
+    grid-template-columns: 1fr auto auto auto;
+  }
+  .training {
+    grid-template-columns: 1fr;
+  }
+  .training.blocks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 710px) {
+  #sessionBar #chooseWorld span,
+  #sessionBar #daily span,
+  #timerOptions small,
+  #timerOptions .icon:last-child {
+    display: none;
+  }
+  #sessionBar .btn {
+    padding: 0 10px;
+  }
+  #sessionBar .toggle button {
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 550px) {
+  .training.blocks {
+    grid-template-columns: 1fr;
+  }
+  .top nav {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .top nav button {
+    gap: 5px;
+    font-size: 12px;
+  }
+  #sessionBar,
+  #sessionBar:has(.isRoute) {
+    gap: 6px;
+  }
+  #sessionBar #chooseWorld,
+  #sessionBar #daily {
+    width: 36px;
+    padding: 0;
+  }
+  #sessionBar #timerOptions {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  #sessionBar .toggle button {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+  #sessionBar .isRoute {
+    max-width: none;
+  }
+  .training .panel,
+  .shelf,
+  .keyPanel {
+    padding: 15px;
+  }
+  .keyPanel .row,
+  .shelf > .row {
+    flex-wrap: wrap;
+  }
+  .week b {
+    font-size: 10px;
+  }
+  .week div {
+    padding-inline: 0;
+  }
+  .actionsStudy button {
+    font-size: 12px;
+  }
+  .habit h2,
+  .keyPanel h2,
+  .shelf h2 {
+    font-size: 18px;
+  }
+  .studyBox code {
+    font-size: min(4.2vw, 18px);
+  }
+  #paceMeter {
+    bottom: -4px;
+  }
+  #paceValue {
+    font-size: 8px;
+  }
+}
+@media (max-width: 390px) {
+  .top nav button .icon,
+  #sessionBar .toggle .icon,
+  #timerOptions .icon {
+    display: none;
+  }
+  #sessionBar .toggle button {
+    padding-inline: 6px;
+  }
+}
+#jumpMiss {
+  display: flex;
+  margin: 0 auto 12px 0;
+  font-size: 13px;
+  color: #ffb1bf;
+}
+.autoFill.atMiss {
+  outline: 2px solid #ffbe78;
+  outline-offset: 2px;
+}

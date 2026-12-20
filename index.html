@@ -15,6 +15,9 @@
     <link rel="stylesheet" href="./style.css" />
     <link rel="stylesheet" href="./upgrade.css" />
     <link rel="stylesheet" href="./session.css" />
+    <link rel="stylesheet" href="./arcade.css" />
+    <link rel="stylesheet" href="./training.css" />
+    <link rel="stylesheet" href="./worlds.css" />
     <script type="module" src="./app.js"></script>
     <script defer src="./analytics-consent.js"></script>
   </head>
@@ -27,6 +30,7 @@
         <nav aria-label="Main">
           <button data-page="play"><i data-icon="gamepad-2"></i>Play</button>
           <button data-page="challenges"><i data-icon="layers"></i>Challenges</button>
+          <button data-page="train"><i data-icon="target"></i>Train</button>
           <button data-page="stats"><i data-icon="chart-column"></i>My stats</button>
         </nav>
         <div class="actions">
@@ -74,10 +78,13 @@
             </div>
             <div>
               <i data-icon="gauge"></i>
-              <div>WPM<strong id="speed">0</strong></div>
+              <div class="paceGoal">
+                WPM<span id="paceValue"></span><strong id="speed">0</strong><i id="paceMeter"></i>
+              </div>
             </div>
           </div>
           <div id="arena">
+            <div id="scenery" aria-hidden="true"></div>
             <div id="particles" aria-hidden="true"></div>
             <div id="stage" aria-hidden="true"></div>
             <div id="drops"></div>
