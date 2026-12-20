@@ -1,3 +1,71 @@
+const word = /[\w$]/;
+function isWordBreak(text, i) {
+  return i > 0 && i < text.length && word.test(text[i - 1]) && word.test(text[i]);
+}
+
+// Each piece owns its spaces, so typing all tiles exactly reconstructs the
+// original text. Keep punctuation with a word and prefer whitespace breaks.
+export function mosaicPieces(text) {
+  const words = [...text.matchAll(/[\w$]+/g)];
+  if (words.length <= 1) return [text];
+  const cuts = [];
+  for (let i = 1; i < words.length; i++) {
+    const end = words[i - 1].index + words[i - 1][0].length;
+    const next = words[i].index;
+    const between = text.slice(end, next);
+    const offset = between.lastIndexOf(' ');
+    cuts.push({ at: offset >= 0 ? end + offset + 1 : next, penalty: offset >= 0 ? 0 : 2 });
+  }
+  let best = Infinity,
+    position;
+  for (const cut of cuts) {
+    const options = words.length > 2 ? cuts.filter((other) => other.at > cut.at) : [null];
+    for (const b of options) {
+      const bounds = b ? [0, cut.at, b.at, text.length] : [0, cut.at, text.length];
+      const cost =
+        cut.penalty + (b?.penalty || 0) + Math.max(...bounds.slice(1).map((v, i) => v - bounds[i]));
+      if (cost < best) {
+        best = cost;
+        position = bounds;
+      }
+    }
+  }
+  return position.slice(1).map((end, i) => text.slice(position[i], end));
+}
+// Start with the existing number of prompts per line. Snap their cuts to
+// the closest token boundaries and leave at least one token for every prompt.
+function alignWords(raw, parts) {
+  const offsets = [...raw.matchAll(/[\w$]+|[^\s\w$]/g)].map((m) => m.index);
+  parts.length = Math.min(parts.length, offsets.length);
+  let previous = 0;
+  for (let i = 1; i < parts.length; i++) {
+    const wanted = parts[i].start;
+    const limit = offsets.length - (parts.length - i);
+    let best = Infinity,
+      cut = previous + 1;
+    for (let j = previous + 1; j <= limit; j++) {
+      const pos = offsets[j],
+        left = raw.slice(offsets[previous], pos).trimEnd();
+      const tail = raw.slice(pos);
+      // Prefer a useful word on each side over a stray bracket or quote.
+      const cost =
+        Math.abs(pos - wanted) +
+        Math.max(0, left.length - 30) * 2 +
+        (word.test(left) ? 0 : 35) +
+        (word.test(tail) ? 0 : 35);
+      if (cost < best) {
+        best = cost;
+        cut = j;
+      }
+    }
+    parts[i].start = offsets[cut];
+    previous = cut;
+  }
+  for (let i = 0; i < parts.length; i++) {
+    parts[i].text = raw.slice(parts[i].start, parts[i + 1]?.start).trimEnd();
+  }
+}
+
 // Split on natural breaks where possible. Record source offsets so whitespace,
 // punctuation and repeated statements always reassemble in their original positions.
 export function compileProgram(source) {
@@ -20,14 +88,17 @@ export function compileProgram(source) {
           }
         }
         const text = rest.slice(0, end).trimEnd();
-        if (text) {
-          const part = { line, start, text, index: tasks.length };
-          tasks.push(part);
-          parts.push(part);
-        }
+        if (text) parts.push({ line, start, text });
         start += end;
         while (raw[start] === ' ') start++;
       }
+    }
+    // Adjust only broken boundaries, preserving position numbers for saved
+    // stars, review cards and old file reports.
+    if (parts.some((part) => isWordBreak(raw, part.start))) alignWords(raw, parts);
+    for (const part of parts) {
+      part.index = tasks.length;
+      tasks.push(part);
     }
     return { raw, parts };
   });

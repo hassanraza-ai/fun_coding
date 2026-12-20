@@ -1,5 +1,5 @@
-import { challenges, bySlug } from './challenges.js';
-import { template } from './program.js';
+import { challenges, catalog, bySlug } from './challenges.js';
+import { template, mosaicPieces } from './program.js';
 
 export const ringModes = ['Pulse', 'Orbit', 'Shield', 'Surge'];
 export const arcadeModes = ['Mosaic', 'Memory', 'Race', 'Boss'];
@@ -20,14 +20,6 @@ export function expected(e) {
 export function bossDamage(e) {
   return Math.max(0, e.progress + Math.floor(e.progress / 4) * 2 - 3 * e.errors);
 }
-function mosaic(text) {
-  const width = Math.ceil(text.length / 3);
-  const tiles = [];
-  for (let i = 0; i < text.length; i += width)
-    tiles.push({ text: text.slice(i, i + width), progress: 0 });
-  return tiles;
-}
-
 const remix = [
   'Pulse',
   'Volley',
@@ -57,11 +49,17 @@ function shuffled(list) {
   return copy;
 }
 export function problems(config) {
-  if (config.playlist?.length) return config.playlist.map((s) => bySlug.get(s));
-  const route = template(config.route);
-  if (route) return route.slugs.map((s) => bySlug.get(s));
-  if (config.slug) return [bySlug.get(config.slug)];
-  return challenges.filter((c) => !config.topic || c.topic === config.topic);
+  const available = catalog[config.language] || challenges;
+  const slugs = config.playlist?.length
+    ? config.playlist
+    : template(config.route)?.slugs || (config.slug ? [config.slug] : []);
+  if (slugs.length) {
+    const chosen = slugs
+      .map((s) => bySlug.get(s))
+      .filter((c) => c && (!config.language || c.available.includes(config.language)));
+    if (chosen.length) return chosen;
+  }
+  return available.filter((c) => !config.topic || c.topic === config.topic);
 }
 export function pool(config) {
   return problems(config).flatMap((c) =>
@@ -179,7 +177,7 @@ export class Round {
       points: 0,
     };
     if (this.mode === 'Mosaic') {
-      entry.tiles = mosaic(entry.text);
+      entry.tiles = mosaicPieces(entry.text).map((text) => ({ text, progress: 0 }));
       entry.tile = 0;
       entry.order = shuffled(entry.tiles.map((_, i) => i));
       if (entry.order.length > 1 && entry.order.every((x, i) => x === i)) entry.order.reverse();

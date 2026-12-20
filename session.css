@@ -566,3 +566,9 @@ dialog p,
     padding: 4px 6px;
   }
 }
+
+body.playing #typing #guide {
+  font-size: min(18px, 4.3cqw, max(10px, calc(109cqw / var(--letters, 1))));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

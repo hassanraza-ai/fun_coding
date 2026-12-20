@@ -21,18 +21,34 @@ export const paths = ['Rain', 'Drift', 'Rise', 'Portals'];
 
 export const entrance = randomBag(['bloom', 'slide', 'fold', 'blink']);
 
+// Order matches the six 26-key banks built by scripts/keypacks.py.
+export const packs = [
+  ['rain', 'Rainy 75', 'Warm · deep and soft'],
+  ['topre', 'HHKB Topre', 'Rounded · gentle tap'],
+  ['brown', 'Cherry MX Brown', 'Tactile · muted click'],
+  ['violet', 'WhiteFox', 'Bright · crisp clack'],
+  ['vintage', 'Technics', 'Retro · chunky keys'],
+  ['spring', 'Buckling spring', 'Sharp · metallic snap'],
+  ['classic', 'Classic', 'Original game clicks'],
+];
 export function effects(prefs) {
-  let context, buffer, master;
-  const bytes = fetch('./assets/interface.wav?v=2')
-    .then((r) => r.arrayBuffer())
-    .catch(() => null);
+  let context, buffers, master;
+  const sounds = ['./assets/interface.wav?v=2', './assets/switches.wav'].map((file) =>
+    fetch(file)
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .catch(() => null),
+  );
+  if (!packs.some(([id]) => id === prefs.soundPack)) prefs.soundPack = 'rain';
   const click = randomBag(clicks);
-  const press = () => emit(click(), 0.74);
+  const press = () => emit(click(), 0.74, 1, prefs.soundPack);
+  function preview(pack) {
+    for (let i = 0; i < 3; i++) emit(clicks[i], 0.74, 1, pack, i * 0.115);
+  }
   const rolls = randomBag(['confirmation_001', 'confirmation_002', 'confirmation_003']);
   function volume() {
     if (master) master.gain.value = prefs.sound ? prefs.volume / 100 : 0;
   }
-  function emit(name, gain = 1, rate = 1) {
+  function emit(name, gain = 1, rate = 1, pack = 'classic', delay = 0) {
     if (!prefs.sound || !prefs.volume || !window.AudioContext) return;
     try {
       if (!context) {
@@ -40,20 +56,27 @@ export function effects(prefs) {
         master = context.createGain();
         master.connect(context.destination);
         volume();
-        buffer = bytes.then((data) => data && context.decodeAudioData(data)).catch(() => null);
+        buffers = sounds.map((bytes) =>
+          bytes.then((data) => data && context.decodeAudioData(data)).catch(() => null),
+        );
       }
       if (context.state === 'suspended') context.resume().catch(() => {});
       const at = performance.now();
-      buffer.then((decoded) => {
+      const bank = pack === 'classic' ? -1 : packs.findIndex(([id]) => id === pack);
+      const recording = bank >= 0;
+      buffers[recording ? 1 : 0].then((decoded) => {
+        if (!decoded && recording) return emit(name, gain, rate, 'classic', delay);
         if (!decoded || !prefs.sound || performance.now() - at > 400) return;
-        const [start, length] = sprite[name];
+        const [start, length] = recording
+          ? [(bank * 26 + clicks.indexOf(name)) * 2400, 2160]
+          : sprite[name];
         const node = context.createBufferSource(),
           level = context.createGain();
         node.buffer = decoded;
         node.playbackRate.value = rate;
         level.gain.value = gain;
         node.connect(level).connect(master);
-        node.start(0, start / 24000, length / 24000);
+        node.start(context.currentTime + delay, start / 24000, length / 24000);
       });
     } catch {
       /* Silent mode if Web Audio is unavailable. */
@@ -86,7 +109,7 @@ export function effects(prefs) {
     (e) => {
       const el = e.target.closest('button, input[type=checkbox],summary');
       if (!el || el.disabled) return;
-      if (el.id !== 'sound' && el.id !== 'pref-sound') press();
+      if (!el.matches('#sound,#pref-sound,[data-pack],[data-listen],#enableAudio')) press();
       const bounds = el.getBoundingClientRect();
       const x = e.detail ? e.clientX : bounds.x + bounds.width / 2;
       const y = e.detail ? e.clientY : bounds.y + bounds.height / 2;
@@ -119,6 +142,7 @@ export function effects(prefs) {
   });
   return {
     volume,
+    preview,
     click: press,
     hit: () => {
       if (prefs.keys) press();

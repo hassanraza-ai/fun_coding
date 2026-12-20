@@ -9,3 +9,5 @@ The solution files in bank.js are typing references adapted from the following M
 For a given LeetCode problem number, find the matching directory in the first repository or the zero-padded number and slug in the second. These are solution classes and functions for a judge environment. Some require standard imports, node types, APIs or other scaffolding supplied by the judge. The game never executes this source or sends player code to a judge.
 
 To regenerate, check out the two pinned solution repositories. Copy the six corresponding company files named 5. All.csv into a directory as Google.csv, Amazon.csv, Microsoft.csv, Meta.csv, Apple.csv and Bloomberg.csv from the pinned metadata repository. From the game root run `python scripts/programs.py PATH_TO_WALKCCC PATH_TO_CROZIER PATH_TO_CSV_DIRECTORY` with Node and Python 3.12 available.
+
+For Java, TypeScript, Go, C#, C, Rust and PHP, see the [additional reference collection, source index and licenses](languages/README.md). These include adapted Doocs entries under CC BY-SA 4.0.

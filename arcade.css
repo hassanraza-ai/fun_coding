@@ -148,6 +148,7 @@ body:not(.still) .hp i {
   justify-content: center;
 }
 .tiles button {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   border: 1px solid #7161b2;
@@ -162,8 +163,10 @@ body:not(.still) .hp i {
   color: #d9caff;
 }
 .tiles code {
-  font-size: clamp(10px, 4.25cqw, 22px);
-  white-space: pre;
+  font-size: clamp(11px, min(4.25cqw, calc(133cqw / var(--tileLength))), 22px);
+  white-space: pre-wrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .tiles button[aria-pressed='true'] {
   border-color: #ffb781;
@@ -232,7 +235,7 @@ body:not(.still) .shutters i {
 }
 #arena[data-play='Mosaic'] .falling {
   letter-spacing: 0;
-  color: #75efca;
+  color: #e0dcfa;
 }
 #arena[data-play='Memory'] .falling.covered {
   background: #211637;
@@ -311,13 +314,27 @@ body:not(.still) .shutters i {
   opacity: 0;
   color: #ffb78e;
 }
-.demo .sampleTile {
+.demo .sampleRow {
+  position: absolute;
   top: 29%;
-  left: calc(21% + 29% * var(--tile));
-  width: 26%;
+  left: 3%;
+  right: 3%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3%;
+}
+.demo .sampleTile {
+  position: relative;
+  top: auto;
+  left: auto;
+  transform: none;
+  min-width: 16%;
+  width: max-content;
   text-align: center;
   display: block;
-  padding: 16px 4px;
+  padding: 13px 3%;
   line-height: 1.7;
   font-size: clamp(13px, 4cqw, 20px);
 }
@@ -393,4 +410,16 @@ body:not(.still) .demo .shutters i {
   92% {
     transform: rotateY(0);
   }
+}
+
+#arena[data-play='Mosaic'] .falling b {
+  color: #75efca;
+}
+body.playing #arena #drops .falling[data-long] {
+  max-width: 94cqw;
+  width: max-content;
+  text-align: center;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: clamp(11px, calc(133cqw / var(--chars)), var(--chip-size, 19px));
 }

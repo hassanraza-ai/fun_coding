@@ -1,4 +1,4 @@
-import { bySlug, challenges } from './challenges.js';
+import { bySlug, challenges, languages, catalog } from './challenges.js';
 
 // Use local calendar days, including across daylight saving changes.
 export function dayNumber(date = new Date()) {
@@ -6,7 +6,10 @@ export function dayNumber(date = new Date()) {
 }
 export function daily(day = dayNumber()) {
   const pool = challenges.filter(
-    (c) => c.tier !== 'Advanced' && c.program('Python').tasks.length <= 20,
+    (c) =>
+      c.available.length === languages.length &&
+      c.tier !== 'Advanced' &&
+      c.program('Python').tasks.length <= 20,
   );
   return pool[(day * 1009) % pool.length];
 }
@@ -25,7 +28,7 @@ export function activity(profile, today = dayNumber()) {
   return { streak: last >= today - 1 ? run : 0, best, seconds: days[today] || 0, days };
 }
 export function card(slug, index, language) {
-  const text = bySlug.get(slug)?.program(language).tasks[index]?.text;
+  const text = bySlug.get(slug)?.program(language)?.tasks[index]?.text;
   return text && { slug, index, text, language, id: [language, slug, index].join('/') };
 }
 export function mistakes(round) {
@@ -101,8 +104,8 @@ export function accuracyKeys(profile, lang) {
 export function keyLesson(lang, keys) {
   const list = [],
     seen = new Set();
-  for (let i = 0; i < challenges.length && list.length < 12; i++) {
-    const c = challenges[i],
+  for (let i = 0; i < catalog[lang].length && list.length < 12; i++) {
+    const c = catalog[lang][i],
       target = keys[list.length % keys.length];
     const item = c.program(lang).tasks.find((t) => t.text.includes(target) && !seen.has(t.text));
     if (item) {
@@ -134,7 +137,7 @@ export function trophies(profile) {
     ],
     [
       'Polyglot',
-      'Clear code in all languages',
+      'Clear code in three languages',
       Object.values(profile.languages).filter((x) => x.cleared).length,
       3,
       'layers',

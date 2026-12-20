@@ -2,7 +2,7 @@
 
 [Play on GitHub Pages](https://hassanraza-ai.github.io/fun_coding/)
 
-A typing game built around 1,000 algorithm problems. Practice Python, JavaScript or C++ in seven themed arenas. No account, build step or code execution is required.
+A typing game built around 1,000 algorithm problems. Practice ten programming languages in seven themed arenas. No account, build step or code execution is required.
 
 ## Play a timed session
 
@@ -29,7 +29,7 @@ Easy, Normal and Hard set base timers of 16, 11 and 7 seconds respectively. Up t
 
 Choose **Remix** on the play screen to cycle through these ten mechanics during a single round. Each one is also available separately.
 
-- **Mosaic** splits one block into shuffled tiles. Type the tiles in any order. Each one fills its section of the original code. Choose a tile by its first key, tap or Tab. A dot in a tile represents a space. One deadline covers the whole puzzle.
+- **Mosaic** keeps each identifier whole on one of up to three shuffled tiles. The full prompt stays visible and typed characters turn green. Type the tiles in any order. Each one fills its section of the original code. Choose a tile by its first key, tap or Tab. A dot in a tile represents a space. One deadline covers the whole puzzle.
 - **Memory** shows the text for the first 32% of the block timer. After that the prompt closes. Use **Reveal** or Tab to see the text again. Finishing without a mistake or a reveal earns 40 extra points.
 - **Race** puts you in the turquoise car. Each correct key advances it against an orange car set to your target WPM. Beat or match the pace for 30 extra points. If the other car crosses first, you can still finish for normal points before the block expires.
 - **Boss** gives you a guardian with 45 health. Each character deals one damage, every fourth adds two, and each error costs three damage. Only a cleared block commits damage. Defeating a guardian pays 100 points and increases the next guardian’s health up to 70.
@@ -43,7 +43,9 @@ Choose **Remix** on the play screen to cycle through these ten mechanics during 
 
 Four classic modes use the full base timer per snippet. Try **Rain** (falling), **Drift** (side-to-side descent), **Rise** (ascending) and **Portals** (fixed locations). Turn motion off for stationary targets with timing bars. You can also switch scenes, set code size, change highlighting, disable spark effects, adjust audio volume and mute typing or all sounds.
 
-Button presses and correct keystrokes share the same shuffled set of 26 short mechanical clicks, each with a consistent key-down sound and a different accent. Wrong keys play a distinct bleep. Muting typing alone leaves error feedback on. Six more cues cover clears, errors, misses and the end of a round. All sounds come from [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), released under CC0. The WAVs were sourced from [Calinou's conversion](https://github.com/Calinou/kenney-interface-sounds/tree/4596a49eaf5a533948d49a47467f606bcdea70ff). Run scripts/audio.py with that checkout as its argument and FFmpeg installed to rebuild the normalized mono WAV and sprite index.
+Use the **headphones** in the header or **Settings → Click sound** to compare seven sound sets. The play button previews three strokes without switching. Choose a row to save it on this device. **Rainy 75** is the default. Button presses and correct keystrokes draw from the same shuffled set of 26 clicks. [Recording credits and rebuild instructions](assets/switches-CREDITS.md) cover the six sampled keyboards.
+
+Wrong keys play a distinct bleep. Muting typing alone leaves error feedback on. Six more cues cover clears, errors, misses and the end of a round. The Classic set and these game cues come from [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), released under CC0. The WAVs were sourced from [Calinou's conversion](https://github.com/Calinou/kenney-interface-sounds/tree/4596a49eaf5a533948d49a47467f606bcdea70ff). Run scripts/audio.py with that checkout as its argument and FFmpeg installed to rebuild the normalized mono WAV and sprite index.
 
 Choose the mountain button on Play to preview themes. **Summit** uses an alpine lake with a light paper interface, **Reef** has drifting jellyfish and bubbles, and **Terminal** uses a green wireframe skyline. All three scenes are original animated SVGs. Sunset, Moonlight, Jade and Arcade retain the classic pixel art. Each theme works with every game.
 
@@ -84,7 +86,20 @@ The ten additions below address everyday practice, targeted feedback and accessi
 
 ## Challenge bank
 
-All 1,000 challenges have Python, JavaScript and C++ reference solutions, plus a link to the corresponding problem. See [program sources, generation steps and MIT licenses](programs/README.md). The code is designed for a judge environment and may reference provided types, libraries and helper APIs. CodeRush checks typing only.
+The language choices follow the [2026 Stack Overflow Developer Survey](https://survey.stackoverflow.co/2026/technology/data/languages) for general-purpose languages used in algorithm exercises, excluding markup, SQL and shell languages. Every language covers all six roadmaps and 16 topics.
+
+| Language | Playable problems |
+| --- | ---: |
+| Python, JavaScript, C++, Java and TypeScript | 1,000 each |
+| Go | 985 |
+| Rust | 888 |
+| C# | 541 |
+| C | 487 |
+| PHP | 162 |
+
+The language menu shows these counts. Random sessions, the challenge list, the map and saved sessions use problems with a solution in your chosen language. Saved problems in other languages stay on your shelf. Daily challenges work across all ten languages.
+
+See [program sources and licenses](programs/README.md) and the [additional references and CC BY-SA 4.0 credits](programs/languages/README.md). The code is designed for a judge environment and may reference provided types, libraries and helper APIs. CodeRush checks typing only.
 
 The original 100 drills below also include hand-written examples and complexity notes. Their previous stars still count.
 
@@ -132,9 +147,10 @@ python tests/upgrade.py
 python tests/remix.py
 python tests/session.py
 python tests/training.py
+python tests/languages.py
 ```
 
-- **challenges.js** combines **programs/bank.js** with the original examples and legacy snippets in **challenges.js** and **more.js**. Keep identifiers and source positions stable for saved stars and file review.
+- **challenges.js** combines **programs/bank.js** and **programs/languages/extra.js** with the original examples and legacy snippets in **challenges.js** and **more.js**. Keep identifiers and source positions stable for saved stars and file review.
 - **program.js** splits the source into typing targets, records their line and column, and defines the roadmap and timer presets.
 - **game.js** contains the timer, selection rules and scoring. It receives elapsed active seconds and has no browser dependencies.
 - **app.js** renders play, library, settings and reports. **style.css**, **upgrade.css** and **session.css** contain responsive layouts. **progress.js** calculates analytics and mastery locally. **effects.js** handles audio and particles.

@@ -315,7 +315,18 @@ const rows = [
   ],
 ];
 
-export const languages = ['Python', 'JavaScript', 'C++'];
+import { extra } from './programs/languages/extra.js';
+const originalLanguages = ['Python', 'JavaScript', 'C++'];
+export const languages = [
+  ...originalLanguages,
+  'TypeScript',
+  'Java',
+  'C#',
+  'C',
+  'Rust',
+  'PHP',
+  'Go',
+];
 const ratings = [1, 2, 2, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 2, 2, 1, 1, 1, 2, 1, 2, 1, 2, 2];
 import { more } from './more.js';
 export const tiers = ['Beginner', 'Intermediate', 'Advanced'];
@@ -331,7 +342,9 @@ const classics = rows
     insight,
     time,
     space,
-    snippets: Object.fromEntries(languages.map((language, i) => [language, sets[i].split('|')])),
+    snippets: Object.fromEntries(
+      originalLanguages.map((language, i) => [language, sets[i].split('|')]),
+    ),
   }));
 
 import { bank } from './programs/bank.js';
@@ -341,11 +354,15 @@ export const challenges = Object.entries(bank).map(
   ([slug, [id, topic, title, tier, tags, code]]) => {
     const original = originals.get(slug);
     const programs = {};
+    const available = languages.filter(
+      (lang) => originalLanguages.includes(lang) || extra[lang]?.[id],
+    );
     function program(language) {
-      return (programs[language] ??= compileProgram(code[languages.indexOf(language)]));
+      const source = extra[language]?.[id] ?? code[originalLanguages.indexOf(language)];
+      return source ? (programs[language] ??= compileProgram(source)) : undefined;
     }
     const snippets = {};
-    for (const lang of languages)
+    for (const lang of available)
       Object.defineProperty(snippets, lang, {
         enumerable: true,
         get: () => program(lang).tasks.map((t) => t.text),
@@ -358,6 +375,7 @@ export const challenges = Object.entries(bank).map(
       title: original?.title ?? title,
       tier: original?.tier ?? tiers[tier],
       tags,
+      available,
       program,
       snippets,
       legacy: original?.snippets,
@@ -372,6 +390,9 @@ export const challenges = Object.entries(bank).map(
           '.',
     };
   },
+);
+export const catalog = Object.fromEntries(
+  languages.map((lang) => [lang, challenges.filter((c) => c.available.includes(lang))]),
 );
 export const topics = [...new Set(challenges.map((c) => c.topic))];
 export const bySlug = new Map(challenges.map((c) => [c.slug, c]));
